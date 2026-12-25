@@ -87,7 +87,7 @@ class _EmailInputScreenState extends State<EmailInputScreen> {
                 labelText: 'Email address',
                 hintText: 'you@example.com',
               ),
-              validator: EmailDomainGuard.validate,
+              validator: (value) => EmailDomainGuard.validate(value ?? ''),
               onFieldSubmitted: (_) => _loading ? null : _submit(),
             ),
             const SizedBox(height: 12),
