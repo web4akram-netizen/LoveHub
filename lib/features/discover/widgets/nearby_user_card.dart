@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/lovehub_widgets.dart';
 import '../utils/discover_repository.dart';
 
 class NearbyUserCard extends StatelessWidget {
@@ -14,120 +16,117 @@ class NearbyUserCard extends StatelessWidget {
   final VoidCallback onMessage;
   final VoidCallback? onTap;
 
+  IconData? get _genderIcon => switch (user.gender) {
+        'female' => Icons.female_rounded,
+        'male' => Icons.male_rounded,
+        'other' => Icons.person_outline_rounded,
+        _ => null,
+      };
+
+  String? get _chipLabel {
+    final age = user.age;
+    if (age != null) return '$age';
+    final label = user.genderLabel;
+    return label.isEmpty ? null : label;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final chipLabel = _chipLabel;
+    final onlineText = user.isOnline ? 'Online' : null;
 
-    return Card(
+    return GlassCard(
       margin: const EdgeInsets.only(bottom: 12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _Avatar(user: user),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    user.fullName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    user.distanceLabel,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withOpacity(0.7),
-                    ),
-                  ),
-                  if (user.bio.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      user.bio,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurface.withOpacity(0.8),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+      radius: 20,
+      onTap: onTap,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          AvatarCircle(
+            name: user.fullName,
+            imageUrl: user.avatarUrl,
+            radius: 29,
+            showRing: false,
+            showOnline: user.isOnline,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        user.fullName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                        ),
                       ),
                     ),
+                    if (chipLabel != null) ...[
+                      const SizedBox(width: 6),
+                      TagChip(label: chipLabel, icon: _genderIcon),
+                    ],
                   ],
-                  const SizedBox(height: 10),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilledButton(
-                      onPressed: onMessage,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 36),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                      ),
-                      child: const Text('Message'),
+                ),
+                if (user.bio.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    user.bio,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary.withOpacity(0.88),
+                      fontSize: 12.5,
+                      height: 1.38,
                     ),
                   ),
                 ],
-              ),
-            ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.user});
-
-  final NearbyUser user;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final hasPhoto = user.avatarUrl.isNotEmpty;
-
-    return SizedBox(
-      width: 56,
-      height: 56,
-      child: Stack(
-        children: [
-          CircleAvatar(
-            radius: 28,
-            backgroundColor: theme.colorScheme.surface,
-            backgroundImage: hasPhoto ? NetworkImage(user.avatarUrl) : null,
-            child: hasPhoto
-                ? null
-                : Text(
-                    user.fullName.isEmpty
-                        ? '?'
-                        : user.fullName.characters.first.toUpperCase(),
-                    style: theme.textTheme.titleMedium,
-                  ),
-          ),
-          if (user.isOnline)
-            Positioned(
-              right: 0,
-              bottom: 0,
-              child: Container(
-                width: 14,
-                height: 14,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.tertiary,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: theme.scaffoldBackgroundColor,
-                    width: 2,
-                  ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 13,
+                      color: AppColors.accent.withOpacity(0.85),
+                    ),
+                    const SizedBox(width: 3),
+                    Flexible(
+                      child: Text(
+                        onlineText == null
+                            ? user.distanceLabel
+                            : '${user.distanceLabel} • $onlineText',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: AppColors.textMuted,
+                          fontSize: 11.5,
+                          letterSpacing: 0.1,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
+              ],
             ),
+          ),
+          const SizedBox(width: 10),
+          GradientButton(
+            label: 'Message',
+            onPressed: onMessage,
+            expand: false,
+            height: 38,
+            radius: 12,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            fontSize: 12.5,
+          ),
         ],
       ),
     );

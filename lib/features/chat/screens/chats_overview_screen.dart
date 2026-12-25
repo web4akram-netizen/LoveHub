@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/lovehub_widgets.dart';
 import '../utils/chat_repository.dart';
 import '../widgets/conversation_tile.dart';
 import 'chat_room_screen.dart';
@@ -59,26 +61,42 @@ class _ChatsOverviewScreenState extends State<ChatsOverviewScreen> {
     final conversations = _conversations ?? const <ConversationSummary>[];
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Chats'),
-        actions: [
-          IconButton(
-            onPressed: _load,
-            tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh),
+      backgroundColor: AppColors.background,
+      body: LoveHubBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              BrandHeader(
+                title: 'Chats',
+                padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
+                actions: [
+                  HeaderIconButton(
+                    icon: Icons.refresh_rounded,
+                    onTap: _load,
+                    tooltip: 'Refresh chats',
+                  ),
+                ],
+              ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _load,
+                  color: AppColors.primary,
+                  backgroundColor: AppColors.surfaceHigh,
+                  child: _buildBody(context, conversations),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: _buildBody(context, conversations),
+        ),
       ),
     );
   }
 
-  Widget _buildBody(BuildContext context, List<ConversationSummary> conversations) {
-    final theme = Theme.of(context);
-
+  Widget _buildBody(
+    BuildContext context,
+    List<ConversationSummary> conversations,
+  ) {
     if (_loading && _conversations == null) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -87,22 +105,13 @@ class _ChatsOverviewScreenState extends State<ChatsOverviewScreen> {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          const SizedBox(height: 120),
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  Text(
-                    _error!,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(onPressed: _load, child: const Text('Retry')),
-                ],
-              ),
-            ),
+          const SizedBox(height: 80),
+          EmptyState(
+            icon: Icons.wifi_off_rounded,
+            title: 'Connection hiccup',
+            message: _error!,
+            actionLabel: 'Retry',
+            onAction: _load,
           ),
         ],
       );
@@ -111,26 +120,13 @@ class _ChatsOverviewScreenState extends State<ChatsOverviewScreen> {
     if (conversations.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        children: [
-          const SizedBox(height: 100),
-          Icon(
-            Icons.chat_bubble_outline,
-            size: 56,
-            color: theme.colorScheme.onSurface.withOpacity(0.4),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'No conversations yet',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Find someone in Discover and send a message to start chatting.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurface.withOpacity(0.7),
-            ),
+        children: const [
+          SizedBox(height: 70),
+          EmptyState(
+            icon: Icons.chat_bubble_outline_rounded,
+            title: 'No conversations yet',
+            message:
+                'Find someone in Discover and send a message to start chatting.',
           ),
         ],
       );
@@ -138,7 +134,7 @@ class _ChatsOverviewScreenState extends State<ChatsOverviewScreen> {
 
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
       itemCount: conversations.length,
       itemBuilder: (context, index) {
         final conversation = conversations[index];

@@ -2,6 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/lovehub_widgets.dart';
+
 class AvatarPicker extends StatelessWidget {
   const AvatarPicker({
     super.key,
@@ -23,38 +26,112 @@ class AvatarPicker extends StatelessWidget {
       children: [
         GestureDetector(
           onTap: enabled ? onPick : null,
-          child: Container(
-            width: 112,
-            height: 112,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: theme.colorScheme.surface,
-              border: Border.all(
-                color: hasPhoto
-                    ? theme.colorScheme.primary
-                    : theme.colorScheme.onSurface.withOpacity(0.2),
-                width: 2,
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: hasPhoto
-                ? Image.memory(bytes!, fit: BoxFit.cover)
-                : Icon(
-                    Icons.add_a_photo_outlined,
-                    size: 32,
-                    color: theme.colorScheme.onSurface.withOpacity(0.6),
+          child: SizedBox(
+            width: 158,
+            height: 150,
+            child: Stack(
+              alignment: Alignment.topCenter,
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 138,
+                  height: 138,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: AppGradients.avatarRing,
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primary.withOpacity(0.30),
+                        blurRadius: 26,
+                        spreadRadius: -2,
+                      ),
+                    ],
                   ),
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: const BoxDecoration(
+                      color: AppColors.background,
+                      shape: BoxShape.circle,
+                    ),
+                    child: ClipOval(
+                      child: SizedBox(
+                        width: 126,
+                        height: 126,
+                        child: hasPhoto
+                            ? Image.memory(bytes!, fit: BoxFit.cover)
+                            : Container(
+                                decoration: const BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [Color(0xFF4A3A43), Color(0xFF2B2027)],
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: Icon(
+                                  Icons.person_rounded,
+                                  size: 82,
+                                  color: Colors.white.withOpacity(0.78),
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: AppGradients.primaryButton,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      border: Border.all(
+                        color: AppColors.background.withOpacity(0.8),
+                        width: 2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primary.withOpacity(0.42),
+                          blurRadius: 16,
+                          offset: const Offset(0, 5),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.camera_alt_rounded,
+                          size: 14,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          hasPhoto ? 'Change Photo' : 'Add Photo',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 10),
-        TextButton(
-          onPressed: enabled ? onPick : null,
-          child: Text(hasPhoto ? 'Change photo' : 'Add profile photo'),
-        ),
         Text(
-          'A profile photo is required.',
+          'Add a clear face photo (Required)',
           style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurface.withOpacity(0.65),
+            color: AppColors.textMuted,
+            fontSize: 12.5,
           ),
         ),
       ],

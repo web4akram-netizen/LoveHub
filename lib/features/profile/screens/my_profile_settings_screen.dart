@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/guards/auth_guard.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/lovehub_widgets.dart';
 import '../utils/profile_repository.dart';
 import 'blocked_users_screen.dart';
 import 'edit_profile_screen.dart';
@@ -21,11 +23,15 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
   bool _updatingSetting = false;
   bool _deleting = false;
   String? _error;
+  int? _connectionsCount;
+  int? _postsCount;
+  int? _blockedCount;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadStats();
   }
 
   Future<void> _load() async {
@@ -45,6 +51,32 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
     }
   }
 
+  Future<int?> _safeCount(Future<int> Function() loader) async {
+    try {
+      return await loader();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _loadStats() async {
+    final results = await Future.wait<int?>([
+      _safeCount(_repo.loadConnectionsCount),
+      _safeCount(_repo.loadPostsCount),
+      _safeCount(_repo.loadBlockedCount),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _connectionsCount = results[0];
+      _postsCount = results[1];
+      _blockedCount = results[2];
+    });
+  }
+
+  Future<void> _refreshAll() async {
+    await Future.wait([_load(), _loadStats()]);
+  }
+
   Future<void> _editProfile() async {
     final profile = _profile;
     if (profile == null) return;
@@ -57,6 +89,106 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
   Future<void> _openBlockedUsers() async {
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const BlockedUsersScreen()),
+    );
+    if (mounted) await _loadStats();
+  }
+
+  Future<void> _openHelp() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        Widget tip(IconData icon, String title, String body) => Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: AppColors.primary.withOpacity(0.28),
+                      ),
+                    ),
+                    child: Icon(icon, size: 18, color: AppColors.accent),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          body,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppColors.textSecondary.withOpacity(0.85),
+                            fontSize: 12.5,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Report & Help',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                tip(
+                  Icons.flag_outlined,
+                  'Report a user',
+                  'Open their profile and tap Report user. Our team reviews '
+                      'every report.',
+                ),
+                tip(
+                  Icons.block_outlined,
+                  'Block someone',
+                  'Block from any profile. They will no longer appear in '
+                      'Discover, Feed, or Chat.',
+                ),
+                tip(
+                  Icons.shield_outlined,
+                  'Stay safe',
+                  'Never share OTP codes, passwords, or money. LoveHub will '
+                      'never ask for them in chat.',
+                ),
+                tip(
+                  Icons.health_and_safety_outlined,
+                  'Urgent safety',
+                  'If you feel unsafe or threatened, contact your local '
+                      'emergency services first.',
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -151,10 +283,34 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('My Profile')),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: _buildBody(context),
+      backgroundColor: AppColors.background,
+      body: LoveHubBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              BrandHeader(
+                title: 'My Profile & Settings',
+                padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
+                actions: [
+                  HeaderIconButton(
+                    icon: Icons.refresh_rounded,
+                    onTap: _refreshAll,
+                    tooltip: 'Refresh profile',
+                  ),
+                ],
+              ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _refreshAll,
+                  color: AppColors.primary,
+                  backgroundColor: AppColors.surfaceHigh,
+                  child: _buildBody(context),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -171,15 +327,13 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          const SizedBox(height: 120),
-          Center(
-            child: Column(
-              children: [
-                Text(_error!, textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                FilledButton(onPressed: _load, child: const Text('Retry')),
-              ],
-            ),
+          const SizedBox(height: 70),
+          EmptyState(
+            icon: Icons.person_off_outlined,
+            title: 'Profile unavailable',
+            message: _error!,
+            actionLabel: 'Retry',
+            onAction: _load,
           ),
         ],
       );
@@ -187,124 +341,474 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
 
     if (profile == null) return const SizedBox.shrink();
 
-    final hasAvatar = profile.avatarUrl.isNotEmpty;
     final name = profile.displayName;
+    final bio = profile.bio.trim();
+    final genderIcon = switch (profile.gender) {
+      'female' => Icons.female_rounded,
+      'male' => Icons.male_rounded,
+      'other' => Icons.person_outline_rounded,
+      _ => null,
+    };
+    final chipLabel = profile.age != null
+        ? '${profile.age}'
+        : (profile.genderLabel.isEmpty ? null : profile.genderLabel);
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 32,
-                  backgroundColor: theme.colorScheme.surface,
-                  backgroundImage:
-                      hasAvatar ? NetworkImage(profile.avatarUrl) : null,
-                  child: hasAvatar
-                      ? null
-                      : Text(
-                          name.characters.first.toUpperCase(),
-                          style: theme.textTheme.titleLarge,
-                        ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (profile.email.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          profile.email,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color:
-                                theme.colorScheme.onSurface.withOpacity(0.7),
+        GlassCard(
+          padding: const EdgeInsets.all(16),
+          radius: 22,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  GestureDetector(
+                    onTap: _editProfile,
+                    child: AvatarCircle(
+                      name: name,
+                      imageUrl: profile.avatarUrl,
+                      radius: 34,
+                      showOnline: profile.isOnline,
+                      badge: Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          gradient: AppGradients.primarySoft,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.background,
+                            width: 2,
                           ),
                         ),
+                        child: const Icon(
+                          Icons.camera_alt_rounded,
+                          size: 12,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 2),
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (chipLabel != null)
+                              TagChip(label: chipLabel, icon: genderIcon),
+                            if (profile.isOnline)
+                              const _OnlinePill(),
+                          ],
+                        ),
+                        if (profile.email.isNotEmpty) ...[
+                          const SizedBox(height: 7),
+                          Text(
+                            profile.email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: AppColors.textMuted,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                bio.isEmpty ? 'Add a short bio so people can get to know you.' : bio,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: bio.isEmpty
+                      ? AppColors.textMuted
+                      : AppColors.textSecondary.withOpacity(0.9),
+                  fontSize: 13.5,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: _editProfile,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(44),
+                  foregroundColor: AppColors.primaryLight,
+                  backgroundColor: AppColors.primary.withOpacity(0.07),
+                  side: BorderSide(
+                    color: AppColors.primary.withOpacity(0.55),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(13),
                   ),
                 ),
-                TextButton(
-                  onPressed: _editProfile,
-                  child: const Text('Edit'),
-                ),
-              ],
-            ),
+                icon: const Icon(Icons.edit_outlined, size: 17),
+                label: const Text('Edit Profile'),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),
-        Card(
+        Row(
+          children: [
+            Expanded(
+              child: _StatTile(
+                value: _connectionsCount?.toString() ?? '–',
+                label: 'Connected',
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _StatTile(
+                value: _postsCount?.toString() ?? '–',
+                label: 'Posts',
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _StatTile(
+                value: _blockedCount?.toString() ?? '–',
+                label: 'Blocked',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const SectionLabel('Safety & Privacy'),
+        GlassCard(
+          padding: EdgeInsets.zero,
+          radius: 20,
           child: Column(
             children: [
-              ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('Edit profile'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _editProfile,
-              ),
-              const Divider(height: 1),
-              SwitchListTile(
-                secondary: const Icon(Icons.online_prediction_outlined),
-                title: const Text('Show online status'),
-                subtitle: const Text('Let others see when you are active'),
+              _SettingSwitchRow(
+                icon: Icons.online_prediction_outlined,
+                title: 'Show online status',
+                subtitle: 'Let others see when you are active',
                 value: profile.showOnlineStatus,
                 onChanged: _updatingSetting
                     ? null
                     : (value) => _updateSetting(showOnlineStatus: value),
               ),
-              const Divider(height: 1),
-              SwitchListTile(
-                secondary: const Icon(Icons.location_off_outlined),
-                title: const Text('Hide approximate distance'),
-                subtitle: const Text('Show “Nearby” instead of distance in km'),
+              const _MenuDivider(),
+              _SettingSwitchRow(
+                icon: Icons.location_off_outlined,
+                title: 'Hide approximate distance',
+                subtitle: 'Show “Nearby” instead of distance in km',
                 value: profile.hideApproximateDistance,
                 onChanged: _updatingSetting
                     ? null
                     : (value) =>
                         _updateSetting(hideApproximateDistance: value),
               ),
+              const _MenuDivider(),
+              _SettingsTile(
+                icon: Icons.block_outlined,
+                title: 'Blocked Users',
+                subtitle: _blockedCount == null
+                    ? 'Manage your blocked accounts'
+                    : 'Manage $_blockedCount blocked '
+                        '${_blockedCount == 1 ? 'account' : 'accounts'}',
+                onTap: _openBlockedUsers,
+              ),
+              const _MenuDivider(),
+              _SettingsTile(
+                icon: Icons.help_outline_rounded,
+                title: 'Report & Help',
+                subtitle: 'Report harassment or get support',
+                onTap: _openHelp,
+              ),
+              const _MenuDivider(),
+              _SettingsTile(
+                icon: Icons.delete_outline_rounded,
+                title: _deleting ? 'Deleting account...' : 'Delete Account',
+                subtitle: 'Permanently remove your profile and data',
+                danger: true,
+                onTap: _deleting ? null : _deleteAccount,
+              ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.block_outlined),
-            title: const Text('Blocked users'),
-            subtitle: const Text('View and unblock people you blocked'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openBlockedUsers,
-          ),
-        ),
-        const SizedBox(height: 24),
-        OutlinedButton(
+        const SizedBox(height: 20),
+        OutlinedButton.icon(
           onPressed: _logout,
-          child: const Text('Log out'),
-        ),
-        const SizedBox(height: 12),
-        TextButton(
-          onPressed: _deleting ? null : _deleteAccount,
-          style: TextButton.styleFrom(
-            foregroundColor: theme.colorScheme.error,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(50),
+            foregroundColor: AppColors.error,
+            backgroundColor: AppColors.error.withOpacity(0.06),
+            side: BorderSide(color: AppColors.error.withOpacity(0.55)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(15),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          child: Text(_deleting ? 'Deleting account...' : 'Delete account'),
+          icon: const Icon(Icons.logout_rounded, size: 18),
+          label: const Text('Log Out'),
+        ),
+        const SizedBox(height: 14),
+        Center(
+          child: Text(
+            'LoveHub • Be kind, stay safe',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: AppColors.textMuted.withOpacity(0.8),
+              fontSize: 10.5,
+              letterSpacing: 0.4,
+            ),
+          ),
         ),
       ],
+    );
+  }
+}
+
+class _OnlinePill extends StatelessWidget {
+  const _OnlinePill();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.success.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: AppColors.success.withOpacity(0.3)),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.circle, size: 7, color: AppColors.success),
+          SizedBox(width: 4),
+          Text(
+            'Online',
+            style: TextStyle(
+              color: AppColors.success,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              height: 1.1,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatTile extends StatelessWidget {
+  const _StatTile({required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return GlassCard(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+      radius: 18,
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: AppColors.textMuted,
+              fontSize: 11,
+              letterSpacing: 0.2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingIcon extends StatelessWidget {
+  const _SettingIcon({required this.icon, this.danger = false});
+
+  final IconData icon;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = danger ? AppColors.error : AppColors.accent;
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: color.withOpacity(0.26)),
+      ),
+      child: Icon(icon, size: 18, color: color),
+    );
+  }
+}
+
+class _SettingSwitchRow extends StatelessWidget {
+  const _SettingSwitchRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 11, 8, 11),
+      child: Row(
+        children: [
+          _SettingIcon(icon: icon),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppColors.textMuted,
+                    fontSize: 11.5,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          Switch(value: value, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsTile extends StatelessWidget {
+  const _SettingsTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.danger = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final titleColor = danger ? AppColors.error : AppColors.textPrimary;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+          child: Row(
+            children: [
+              _SettingIcon(icon: icon, danger: danger),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: titleColor,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColors.textMuted,
+                        fontSize: 11.5,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: danger
+                    ? AppColors.error.withOpacity(0.75)
+                    : AppColors.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuDivider extends StatelessWidget {
+  const _MenuDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Container(height: 1, color: AppColors.borderSoft.withOpacity(0.8)),
     );
   }
 }

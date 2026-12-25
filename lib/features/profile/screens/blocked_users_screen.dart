@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/lovehub_widgets.dart';
 import '../utils/profile_repository.dart';
 
 class BlockedUsersScreen extends StatefulWidget {
@@ -64,18 +66,60 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final users = _users ?? const <BlockedUser>[];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Blocked users')),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: _buildBody(theme, users),
+      backgroundColor: AppColors.background,
+      body: LoveHubBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 12, 4),
+                child: Row(
+                  children: [
+                    HeaderIconButton(
+                      icon: Icons.arrow_back_ios_new_rounded,
+                      onTap: () => Navigator.of(context).maybePop(),
+                      tooltip: 'Back',
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Blocked Users',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                    ),
+                    HeaderIconButton(
+                      icon: Icons.refresh_rounded,
+                      onTap: _load,
+                      tooltip: 'Refresh blocked users',
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _load,
+                  color: AppColors.primary,
+                  backgroundColor: AppColors.surfaceHigh,
+                  child: _buildBody(theme),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildBody(ThemeData theme, List<BlockedUser> users) {
+  Widget _buildBody(ThemeData theme) {
+    final users = _users ?? const <BlockedUser>[];
+
     if (_loading && _users == null) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -84,15 +128,13 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          const SizedBox(height: 120),
-          Center(
-            child: Column(
-              children: [
-                Text(_error!),
-                const SizedBox(height: 16),
-                FilledButton(onPressed: _load, child: const Text('Retry')),
-              ],
-            ),
+          const SizedBox(height: 70),
+          EmptyState(
+            icon: Icons.wifi_off_rounded,
+            title: 'Connection hiccup',
+            message: _error!,
+            actionLabel: 'Retry',
+            onAction: _load,
           ),
         ],
       );
@@ -101,26 +143,12 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
     if (users.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        children: [
-          const SizedBox(height: 100),
-          Icon(
-            Icons.block_outlined,
-            size: 56,
-            color: theme.colorScheme.onSurface.withOpacity(0.4),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'No blocked users',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'People you block will appear here.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurface.withOpacity(0.7),
-            ),
+        children: const [
+          SizedBox(height: 70),
+          EmptyState(
+            icon: Icons.block_outlined,
+            title: 'No blocked users',
+            message: 'People you block will appear here. You can unblock them anytime.',
           ),
         ],
       );
@@ -128,50 +156,58 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
 
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
       itemCount: users.length,
       itemBuilder: (context, index) {
         final user = users[index];
         final busy = _unblocking.contains(user.id);
-        final hasAvatar = user.avatarUrl.isNotEmpty;
 
-        return Card(
+        return GlassCard(
           margin: const EdgeInsets.only(bottom: 12),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: theme.colorScheme.surface,
-                  backgroundImage: hasAvatar ? NetworkImage(user.avatarUrl) : null,
-                  child: hasAvatar
-                      ? null
-                      : Text(
-                          user.displayName.characters.first.toUpperCase(),
-                          style: theme.textTheme.labelLarge,
-                        ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    user.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall,
+          padding: const EdgeInsets.fromLTRB(13, 12, 12, 12),
+          radius: 20,
+          child: Row(
+            children: [
+              AvatarCircle(
+                name: user.displayName,
+                imageUrl: user.avatarUrl,
+                radius: 24,
+                showRing: false,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  user.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: busy ? null : () => _unblock(user),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: busy ? null : () => _unblock(user),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  foregroundColor: AppColors.primaryLight,
+                  backgroundColor: AppColors.primary.withOpacity(0.07),
+                  side: BorderSide(
+                    color: AppColors.primary.withOpacity(0.45),
                   ),
-                  child: Text(busy ? '...' : 'Unblock'),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ],
-            ),
+                child: Text(busy ? '…' : 'Unblock'),
+              ),
+            ],
           ),
         );
       },

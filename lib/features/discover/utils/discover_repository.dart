@@ -9,6 +9,8 @@ class NearbyUser {
     required this.isOnline,
     required this.hideApproximateDistance,
     required this.distanceKm,
+    this.gender = '',
+    this.birthDate,
   });
 
   final String id;
@@ -18,6 +20,28 @@ class NearbyUser {
   final bool isOnline;
   final bool hideApproximateDistance;
   final double? distanceKm;
+  final String gender;
+  final DateTime? birthDate;
+
+  /// Age computed from the public `birth_date` (null when unknown).
+  int? get age {
+    final dob = birthDate;
+    if (dob == null) return null;
+    final now = DateTime.now();
+    var years = now.year - dob.year;
+    if (now.month < dob.month ||
+        (now.month == dob.month && now.day < dob.day)) {
+      years -= 1;
+    }
+    return years >= 0 ? years : null;
+  }
+
+  String get genderLabel => switch (gender) {
+        'female' => 'Female',
+        'male' => 'Male',
+        'other' => 'Other',
+        _ => '',
+      };
 
   /// Hidden as "Nearby" per `hide_approximate_distance` privacy rule;
   /// otherwise the server-computed distance in km (1 decimal place).
@@ -59,6 +83,8 @@ class DiscoverRepository {
           hideApproximateDistance:
               row['hide_approximate_distance'] == true,
           distanceKm: (row['distance_km'] as num?)?.toDouble(),
+          gender: (row['gender'] as String?) ?? '',
+          birthDate: DateTime.tryParse((row['birth_date'] as String?) ?? ''),
         ),
     ];
 

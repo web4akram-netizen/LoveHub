@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/lovehub_widgets.dart';
 import '../../profile/screens/user_profile_screen.dart';
 import '../utils/chat_repository.dart';
 import '../utils/chat_read_store.dart';
@@ -214,47 +216,89 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final hasAvatar = widget.otherUserAvatarUrl.isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: InkWell(
-          onTap: _openProfile,
-          borderRadius: BorderRadius.circular(999),
-          child: Row(
+      backgroundColor: AppColors.background,
+      body: LoveHubBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Column(
             children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: theme.colorScheme.surface,
-                backgroundImage:
-                    hasAvatar ? NetworkImage(widget.otherUserAvatarUrl) : null,
-                child: hasAvatar
-                    ? null
-                    : Text(
-                        widget.otherUserName.isEmpty
-                            ? '?'
-                            : widget.otherUserName.characters.first
-                                .toUpperCase(),
-                        style: theme.textTheme.labelLarge,
-                      ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  widget.otherUserName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
+              _buildHeader(theme),
+              Expanded(child: _buildMessages(theme)),
+              _buildBottom(theme),
             ],
           ),
         ),
       ),
-      body: Column(
+    );
+  }
+
+  Widget _buildHeader(ThemeData theme) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(4, 8, 12, 9),
+      decoration: BoxDecoration(
+        color: AppColors.background.withOpacity(0.35),
+        border: Border(
+          bottom: BorderSide(color: AppColors.borderSoft.withOpacity(0.9)),
+        ),
+      ),
+      child: Row(
         children: [
-          Expanded(child: _buildMessages(theme)),
-          _buildBottom(theme),
+          HeaderIconButton(
+            icon: Icons.arrow_back_ios_new_rounded,
+            onTap: () => Navigator.of(context).maybePop(),
+            tooltip: 'Back',
+          ),
+          const SizedBox(width: 2),
+          Expanded(
+            child: InkWell(
+              onTap: _openProfile,
+              borderRadius: BorderRadius.circular(16),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 3,
+                ),
+                child: Row(
+                  children: [
+                    AvatarCircle(
+                      name: widget.otherUserName,
+                      imageUrl: widget.otherUserAvatarUrl,
+                      radius: 20,
+                      showRing: false,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.otherUserName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.1,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            'Tap to view profile',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: AppColors.textMuted,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -267,37 +311,53 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
     if (_loadError != null && _messages.isEmpty) {
       return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_loadError!, textAlign: TextAlign.center),
-              const SizedBox(height: 16),
-              FilledButton(onPressed: _refresh, child: const Text('Retry')),
-            ],
-          ),
+        child: EmptyState(
+          icon: Icons.cloud_off_rounded,
+          title: 'Could not load chat',
+          message: _loadError!,
+          actionLabel: 'Retry',
+          onAction: _refresh,
         ),
       );
     }
 
     if (_messages.isEmpty) {
       return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(28),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.waving_hand_outlined,
-                size: 48,
-                color: theme.colorScheme.onSurface.withOpacity(0.4),
+              Container(
+                width: 84,
+                height: 84,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: AppGradients.cardElevated,
+                  border: Border.all(
+                    color: AppColors.primary.withOpacity(0.3),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primary.withOpacity(0.16),
+                      blurRadius: 26,
+                      spreadRadius: -4,
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.waving_hand_rounded,
+                  size: 36,
+                  color: AppColors.accent,
+                ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               Text(
                 'Say hello to ${widget.otherUserName}',
                 textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
@@ -306,7 +366,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 '${ChatRepository.replyGateLimit} more.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withOpacity(0.7),
+                  color: AppColors.textSecondary.withOpacity(0.8),
+                  fontSize: 12.5,
+                  height: 1.45,
                 ),
               ),
             ],
@@ -317,7 +379,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
     return ListView.builder(
       controller: _scrollController,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
       itemCount: _messages.length,
       itemBuilder: (context, index) {
         final message = _messages[index];
@@ -333,41 +395,82 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final lock = _lock;
 
     if (lock != null) {
-      const title = 'Waiting for a reply';
-      final message = 'You reached ${ChatRepository.replyGateLimit} unreplied '
-          'messages. You can continue once ${widget.otherUserName} replies.';
+      const limit = ChatRepository.replyGateLimit;
+      final message = 'You reached $limit unreplied messages. '
+          'You can continue once ${widget.otherUserName} replies.';
 
       return SafeArea(
         top: false,
         child: Container(
-          margin: const EdgeInsets.all(16),
-          padding: const EdgeInsets.all(16),
+          margin: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+          padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(16),
+            gradient: AppGradients.cardElevated,
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: theme.colorScheme.primary.withOpacity(0.4),
+              color: AppColors.primary.withOpacity(0.38),
             ),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.primary.withOpacity(0.16),
+                blurRadius: 22,
+                offset: const Offset(0, 8),
+                spreadRadius: -4,
+              ),
+            ],
           ),
           child: Row(
             children: [
-              Icon(Icons.lock_outline, color: theme.colorScheme.primary),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.primary.withOpacity(0.14),
+                  border: Border.all(
+                    color: AppColors.primary.withOpacity(0.35),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.lock_rounded,
+                  size: 21,
+                  color: AppColors.primaryLight,
+                ),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.hourglass_bottom_rounded,
+                          size: 15,
+                          color: AppColors.warning,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            'Waiting for reply • $limit/$limit sent',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                              color: AppColors.warning,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 5),
                     Text(
                       message,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withOpacity(0.75),
+                        color: AppColors.textSecondary.withOpacity(0.85),
+                        fontSize: 12,
+                        height: 1.4,
                       ),
                     ),
                   ],
@@ -387,11 +490,41 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           if (_lastSenderIsMe && _unrepliedStreak > 0)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Text(
-                'Waiting for reply • $_unrepliedStreak/'
-                '${ChatRepository.replyGateLimit} messages sent',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withOpacity(0.65),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.warning.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  border: Border.all(
+                    color: AppColors.warning.withOpacity(0.25),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.hourglass_bottom_rounded,
+                      size: 13,
+                      color: AppColors.warning,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        'Waiting for reply • $_unrepliedStreak/'
+                        '${ChatRepository.replyGateLimit} sent',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: AppColors.warning,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -400,39 +533,90 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(
                 _sendError!,
+                textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
+                  color: AppColors.error,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
-                  child: TextField(
-                    controller: _inputController,
-                    minLines: 1,
-                    maxLines: 4,
-                    textCapitalization: TextCapitalization.sentences,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _sending ? null : _send(),
-                    decoration: InputDecoration(
-                      hintText: 'Message ${widget.otherUserName}',
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceHigh.withOpacity(0.92),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: TextField(
+                      controller: _inputController,
+                      minLines: 1,
+                      maxLines: 4,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _sending ? null : _send(),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: 14,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'Message ${widget.otherUserName}',
+                        hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                          color: AppColors.textMuted.withOpacity(0.85),
+                          fontSize: 13.5,
+                        ),
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: _sending ? null : _send,
-                  tooltip: 'Send',
-                  icon: _sending
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.send_rounded),
+                GestureDetector(
+                  onTap: _sending ? null : _send,
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      gradient: AppGradients.primaryButton,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primary.withOpacity(0.4),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                          spreadRadius: -3,
+                        ),
+                      ],
+                    ),
+                    child: Center(
+                      child: _sending
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.2,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  Colors.white,
+                                ),
+                              ),
+                            )
+                          : const Icon(
+                              Icons.send_rounded,
+                              size: 20,
+                              color: Colors.white,
+                            ),
+                    ),
+                  ),
                 ),
               ],
             ),

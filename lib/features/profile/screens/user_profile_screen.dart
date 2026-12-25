@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/lovehub_widgets.dart';
 import '../utils/profile_repository.dart';
 
 class UserProfileScreen extends StatefulWidget {
@@ -192,6 +194,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     }
   }
 
+  IconData? _genderIcon(String gender) => switch (gender) {
+        'female' => Icons.female_rounded,
+        'male' => Icons.male_rounded,
+        'other' => Icons.person_outline_rounded,
+        _ => null,
+      };
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -200,16 +209,55 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         ? profile!.displayName
         : (widget.initialName.isEmpty ? 'Profile' : widget.initialName);
     final avatarUrl = profile?.avatarUrl ?? widget.initialAvatarUrl;
-    final metaParts = <String>[
-      if (profile?.age != null) '${profile!.age} yrs',
-      if (profile?.genderLabel.isNotEmpty == true) profile!.genderLabel,
-    ];
 
     return Scaffold(
-      appBar: AppBar(title: Text(name)),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: _buildBody(context, theme, profile, avatarUrl, metaParts),
+      backgroundColor: AppColors.background,
+      body: LoveHubBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 12, 4),
+                child: Row(
+                  children: [
+                    HeaderIconButton(
+                      icon: Icons.arrow_back_ios_new_rounded,
+                      onTap: () => Navigator.of(context).maybePop(),
+                      tooltip: 'Back',
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                    ),
+                    HeaderIconButton(
+                      icon: Icons.refresh_rounded,
+                      onTap: _load,
+                      tooltip: 'Refresh profile',
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _load,
+                  color: AppColors.primary,
+                  backgroundColor: AppColors.surfaceHigh,
+                  child: _buildBody(context, theme, profile, avatarUrl),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -219,7 +267,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     ThemeData theme,
     UserProfile? profile,
     String avatarUrl,
-    List<String> metaParts,
   ) {
     if (_loading && profile == null) {
       return const Center(child: CircularProgressIndicator());
@@ -229,150 +276,205 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          const SizedBox(height: 120),
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  Text(_error!, textAlign: TextAlign.center),
-                  const SizedBox(height: 16),
-                  FilledButton(onPressed: _load, child: const Text('Retry')),
-                ],
-              ),
-            ),
+          const SizedBox(height: 70),
+          EmptyState(
+            icon: Icons.person_off_outlined,
+            title: 'Profile unavailable',
+            message: _error!,
+            actionLabel: 'Retry',
+            onAction: _load,
           ),
         ],
       );
     }
 
-    final hasAvatar = avatarUrl.isNotEmpty;
-    final name = profile?.displayName ?? widget.initialName;
+    final name = profile?.displayName.isNotEmpty == true
+        ? profile!.displayName
+        : (widget.initialName.isEmpty ? 'LoveHub member' : widget.initialName);
+    final bio = profile?.bio.trim() ?? '';
+    final gender = profile?.gender ?? '';
+    final age = profile?.age;
+    final genderIcon = _genderIcon(gender);
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                CircleAvatar(
-                  radius: 48,
-                  backgroundColor: theme.colorScheme.surface,
-                  backgroundImage: hasAvatar ? NetworkImage(avatarUrl) : null,
-                  child: hasAvatar
-                      ? null
-                      : Text(
-                          name.isEmpty
-                              ? '?'
-                              : name.characters.first.toUpperCase(),
-                          style: theme.textTheme.headlineMedium,
-                        ),
+        GlassCard(
+          padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
+          radius: 24,
+          child: Column(
+            children: [
+              AvatarCircle(
+                name: name,
+                imageUrl: avatarUrl,
+                radius: 48,
+                showOnline: profile?.isOnline == true,
+              ),
+              const SizedBox(height: 14),
+              Text(
+                name,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.4,
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  name,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (metaParts.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    metaParts.join(' • '),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withOpacity(0.7),
-                    ),
-                  ),
-                ],
-                if (profile?.isOnline == true) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
+              ),
+              if (profile != null) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (age != null)
+                      TagChip(label: '$age', icon: genderIcon)
+                    else if (profile.genderLabel.isNotEmpty)
+                      TagChip(
+                        label: profile.genderLabel,
+                        icon: genderIcon,
+                      ),
+                    if (profile.isOnline)
                       Container(
-                        width: 10,
-                        height: 10,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.tertiary,
-                          shape: BoxShape.circle,
+                          color: AppColors.success.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                          border: Border.all(
+                            color: AppColors.success.withOpacity(0.3),
+                          ),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.circle,
+                              size: 7,
+                              color: AppColors.success,
+                            ),
+                            SizedBox(width: 4),
+                            Text(
+                              'Online',
+                              style: TextStyle(
+                                color: AppColors.success,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                height: 1.1,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Online',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.tertiary,
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        const SectionLabel('About'),
+        GlassCard(
+          padding: const EdgeInsets.all(16),
+          radius: 20,
+          child: SizedBox(
+            width: double.infinity,
+            child: Text(
+              bio.isEmpty ? 'No bio yet.' : bio,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: bio.isEmpty
+                    ? AppColors.textMuted
+                    : AppColors.textSecondary.withOpacity(0.92),
+                fontSize: 14,
+                height: 1.5,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        const SectionLabel('Safety'),
+        if (_blockedByMe) ...[
+          GlassCard(
+            padding: const EdgeInsets.all(16),
+            radius: 20,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.block_rounded,
+                      size: 18,
+                      color: AppColors.error,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'You have blocked this user.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _blocking ? null : _unblock,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(46),
+                    foregroundColor: AppColors.primaryLight,
+                    side: BorderSide(
+                      color: AppColors.primary.withOpacity(0.5),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
+                    ),
                   ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('About', style: theme.textTheme.titleSmall),
-                const SizedBox(height: 8),
-                Text(
-                  (profile?.bio ?? '').isEmpty
-                      ? 'No bio yet.'
-                      : profile!.bio,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurface.withOpacity(0.85),
-                  ),
+                  icon: const Icon(Icons.lock_open_rounded, size: 17),
+                  label: Text(_blocking ? 'Unblocking...' : 'Unblock'),
                 ),
               ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 20),
-        if (_blockedByMe) ...[
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'You have blocked this user.',
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton(
-                    onPressed: _blocking ? null : _unblock,
-                    child: Text(_blocking ? 'Unblocking...' : 'Unblock'),
-                  ),
-                ],
-              ),
             ),
           ),
         ] else ...[
           OutlinedButton.icon(
             onPressed: _blocking ? null : _block,
             style: OutlinedButton.styleFrom(
-              foregroundColor: theme.colorScheme.error,
-              side: BorderSide(
-                color: theme.colorScheme.error.withOpacity(0.5),
+              minimumSize: const Size.fromHeight(48),
+              foregroundColor: AppColors.error,
+              backgroundColor: AppColors.error.withOpacity(0.06),
+              side: BorderSide(color: AppColors.error.withOpacity(0.5)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            icon: const Icon(Icons.block, size: 18),
+            icon: const Icon(Icons.block_rounded, size: 18),
             label: Text(_blocking ? 'Blocking...' : 'Block user'),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: _reporting ? null : _report,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              foregroundColor: AppColors.textSecondary,
+              side: const BorderSide(color: AppColors.border),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             icon: const Icon(Icons.flag_outlined, size: 18),
             label: Text(_reporting ? 'Submitting...' : 'Report user'),
           ),

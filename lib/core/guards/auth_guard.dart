@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../theme/app_theme.dart';
+import '../widgets/lovehub_widgets.dart';
+
 /// Own verification/profile fields via `public.get_my_profile()`
 /// (private columns on public.users are not directly selectable by clients).
 const _verifiedColumn = 'is_email_verified';
@@ -102,18 +105,37 @@ class _AuthGuardState extends State<AuthGuard> {
       future: _status,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+          return Scaffold(
+            backgroundColor: AppColors.background,
+            body: LoveHubBackground(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: const [
+                    GlowHeartMark(size: 64),
+                    SizedBox(height: 20),
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2.4),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           );
         }
         if (snapshot.hasError) {
           return Scaffold(
-            body: Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: FilledButton(
-                  onPressed: _refresh,
-                  child: const Text('Could not load your account. Retry'),
+            backgroundColor: AppColors.background,
+            body: LoveHubBackground(
+              child: Center(
+                child: EmptyState(
+                  icon: Icons.cloud_off_rounded,
+                  title: 'Could not load your account',
+                  message: 'Check your connection and try again.',
+                  actionLabel: 'Retry',
+                  onAction: _refresh,
                 ),
               ),
             ),

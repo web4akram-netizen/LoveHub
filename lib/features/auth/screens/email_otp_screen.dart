@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../widgets/auth_shell.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/lovehub_widgets.dart';
 
 class EmailOtpScreen extends StatefulWidget {
   const EmailOtpScreen({
@@ -20,12 +21,13 @@ class EmailOtpScreen extends StatefulWidget {
   State<EmailOtpScreen> createState() => _EmailOtpScreenState();
 }
 
-class _EmailOtpScreenState extends State<EmailOtpScreen> {
+class _EmailOtpScreenState extends State<EmailOtpScreen>
+    with SingleTickerProviderStateMixin {
   static const int _resendSeconds = 60;
-  final _formKey = GlobalKey<FormState>();
-  final _codeController = TextEditingController();
   Timer? _timer;
+  late final AnimationController _cursorController;
   int _secondsLeft = _resendSeconds;
+  String _code = '';
   bool _loading = false;
   bool _resending = false;
   String? _error;
@@ -34,19 +36,23 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
   @override
   void initState() {
     super.initState();
+    _cursorController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 750),
+    )..repeat(reverse: true);
     _startTimer();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _codeController.dispose();
+    _cursorController.dispose();
     super.dispose();
   }
 
   void _startTimer() {
     _timer?.cancel();
-    setState(() => _secondsLeft = _resendSeconds);
+    _secondsLeft = _resendSeconds;
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       if (_secondsLeft <= 1) {
@@ -56,6 +62,31 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
         setState(() => _secondsLeft -= 1);
       }
     });
+  }
+
+  void _appendDigit(String digit) {
+    if (_loading || _code.length >= 6) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _code += digit;
+      _error = null;
+      _info = null;
+    });
+  }
+
+  void _removeDigit() {
+    if (_loading || _code.isEmpty) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _code = _code.substring(0, _code.length - 1);
+      _error = null;
+    });
+  }
+
+  String _formatTime(int seconds) {
+    final m = (seconds ~/ 60).toString().padLeft(2, '0');
+    final s = (seconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   Future<void> _markEmailVerified(String userId) async {
@@ -80,11 +111,12 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
   }
 
   Future<void> _verify() async {
-    FocusScope.of(context).unfocus();
-    final valid = _formKey.currentState?.validate() ?? false;
-    if (!valid) return;
+    if (_loading) return;
+    if (_code.length != 6) {
+      setState(() => _error = 'Enter the 6-digit code.');
+      return;
+    }
 
-    final code = _codeController.text.trim();
     setState(() {
       _loading = true;
       _error = null;
@@ -94,7 +126,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
     try {
       final res = await Supabase.instance.client.auth.verifyOTP(
         email: widget.email,
-        token: code,
+        token: _code,
         type: OtpType.email,
       );
 
@@ -112,8 +144,10 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
       // Auth state change will drive AuthGuard; pop back to root guard.
       Navigator.of(context).popUntil((route) => route.isFirst);
     } on AuthException catch (e) {
+      if (!mounted) return;
       setState(() => _error = e.message);
     } catch (_) {
+      if (!mounted) return;
       setState(() => _error = 'Invalid or expired code. Please try again.');
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -136,8 +170,10 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
       _startTimer();
       setState(() => _info = 'A new code was sent to your email.');
     } on AuthException catch (e) {
+      if (!mounted) return;
       setState(() => _error = e.message);
     } catch (_) {
+      if (!mounted) return;
       setState(() => _error = 'Could not resend code. Please try again.');
     } finally {
       if (mounted) setState(() => _resending = false);
@@ -147,91 +183,350 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final canResend = _secondsLeft == 0 && !_resending;
 
-    return AuthShell(
-      title: 'Verify your email',
-      subtitle: 'Enter the 6-digit code sent to ${widget.email}.',
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      resizeToAvoidBottomInset: false,
+      body: LoveHubBackground(
+        child: SafeArea(
+          child: Column(
+            children: [
+              SizedBox(
+                height: 48,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned(
+                      left: 8,
+                      child: IconButton(
+                        onPressed:
+                            _loading ? null : () => Navigator.of(context).maybePop(),
+                        tooltip: 'Back',
+                        icon: const Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          size: 19,
+                        ),
+                      ),
+                    ),
+                    const GlowHeartMark(size: 25),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Center(
+                            child: LoveEnvelopeIllustration(size: 112),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Verify your email',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontSize: 25,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text.rich(
+                            TextSpan(
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: AppColors.textSecondary.withOpacity(0.9),
+                                fontSize: 13,
+                                height: 1.5,
+                              ),
+                              children: [
+                                const TextSpan(
+                                  text: 'We sent a 6-digit verification code to\n',
+                                ),
+                                TextSpan(
+                                  text: widget.email,
+                                  style: const TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const WidgetSpan(
+                                  alignment: PlaceholderAlignment.middle,
+                                  child: Padding(
+                                    padding: EdgeInsets.only(left: 5),
+                                    child: Icon(
+                                      Icons.edit_outlined,
+                                      size: 14,
+                                      color: AppColors.primaryLight,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 22),
+                          _buildOtpBoxes(theme),
+                          if (_error != null) ...[
+                            const SizedBox(height: 14),
+                            Text(
+                              _error!,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: const Color(0xFFFF8FA6),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                          if (_info != null) ...[
+                            const SizedBox(height: 14),
+                            Text(
+                              _info!,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: AppColors.success,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 20),
+                          GradientButton(
+                            label: 'Verify OTP',
+                            loading: _loading,
+                            onPressed: _loading ? null : _verify,
+                          ),
+                          const SizedBox(height: 12),
+                          if (_secondsLeft > 0)
+                            Text(
+                              'Resend code in ${_formatTime(_secondsLeft)}',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: AppColors.textSecondary.withOpacity(0.85),
+                                fontSize: 13,
+                              ),
+                            )
+                          else
+                            Center(
+                              child: TextButton(
+                                onPressed: _resending ? null : _resend,
+                                child: Text(
+                                  _resending ? 'Sending...' : 'Resend code',
+                                ),
+                              ),
+                            ),
+                          Center(
+                            child: TextButton(
+                              onPressed: _loading
+                                  ? null
+                                  : () => Navigator.of(context).maybePop(),
+                              child: const Text('Change email'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              _OtpKeypad(
+                onDigit: _appendDigit,
+                onBackspace: _removeDigit,
+              ),
+              const SizedBox(height: 6),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOtpBoxes(ThemeData theme) {
+    final activeIndex = _code.length < 6 ? _code.length : -1;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const count = 6;
+        const spacing = 8.0;
+        final boxWidth =
+            ((constraints.maxWidth - spacing * (count - 1)) / count)
+                .clamp(36.0, 52.0)
+                .toDouble();
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            TextFormField(
-              controller: _codeController,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.done,
-              autofillHints: const [AutofillHints.oneTimeCode],
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(6),
-              ],
-              decoration: const InputDecoration(
-                labelText: '6-digit code',
-                hintText: '123456',
-              ),
-              validator: (value) {
-                final code = value?.trim() ?? '';
-                if (code.length != 6) return 'Enter the 6-digit code.';
-                return null;
-              },
-              onFieldSubmitted: (_) => _loading ? null : _verify(),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _secondsLeft > 0
-                  ? 'Resend code in ${_secondsLeft}s'
-                  : 'You can resend the code now.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurface.withOpacity(0.75),
-              ),
-            ),
-            if (_info != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                _info!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.tertiary,
+            for (var i = 0; i < count; i++) ...[
+              if (i > 0) const SizedBox(width: spacing),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                width: boxWidth,
+                height: 58,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: i < _code.length
+                      ? const Color(0xFF2A151D)
+                      : const Color(0xFF1A1117),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: i == activeIndex
+                        ? AppColors.primary
+                        : (i < _code.length
+                            ? AppColors.primary.withOpacity(0.55)
+                            : AppColors.border),
+                    width: i == activeIndex ? 1.8 : 1.1,
+                  ),
+                  boxShadow: i == activeIndex
+                      ? [
+                          BoxShadow(
+                            color: AppColors.primary.withOpacity(0.38),
+                            blurRadius: 18,
+                            spreadRadius: -2,
+                          ),
+                        ]
+                      : const [],
                 ),
+                child: i < _code.length
+                    ? Text(
+                        _code[i],
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontSize: 23,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      )
+                    : (i == activeIndex
+                        ? AnimatedBuilder(
+                            animation: _cursorController,
+                            builder: (_, __) => Opacity(
+                              opacity: 0.25 + 0.75 * _cursorController.value,
+                              child: Container(
+                                width: 2,
+                                height: 24,
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryLight,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
+                            ),
+                          )
+                        : const SizedBox.shrink()),
               ),
             ],
-            if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                _error!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
-              ),
-            ],
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: _loading ? null : _verify,
-              child: _loading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Verify'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: canResend ? _resend : null,
-              child: _resending
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Resend code'),
-            ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: _loading ? null : () => Navigator.of(context).maybePop(),
-              child: const Text('Change email'),
-            ),
           ],
+        );
+      },
+    );
+  }
+}
+
+class _OtpKeypad extends StatelessWidget {
+  const _OtpKeypad({required this.onDigit, required this.onBackspace});
+
+  final ValueChanged<String> onDigit;
+  final VoidCallback onBackspace;
+
+  static const List<List<(String, String)>> _rows = [
+    [('1', ''), ('2', 'ABC'), ('3', 'DEF')],
+    [('4', 'GHI'), ('5', 'JKL'), ('6', 'MNO')],
+    [('7', 'PQRS'), ('8', 'TUV'), ('9', 'WXYZ')],
+    [('', ''), ('0', ''), ('backspace', '')],
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 2, 10, 2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final row in _rows)
+            Row(
+              children: [
+                for (final key in row)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(3.5),
+                      child: key.$1.isEmpty
+                          ? const SizedBox(height: 50)
+                          : key.$1 == 'backspace'
+                              ? _KeyButton(
+                                  onTap: onBackspace,
+                                  child: const Icon(
+                                    Icons.backspace_outlined,
+                                    size: 22,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                )
+                              : _KeyButton(
+                                  onTap: () => onDigit(key.$1),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        key.$1,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 21,
+                                          fontWeight: FontWeight.w500,
+                                          height: 1.05,
+                                        ),
+                                      ),
+                                      if (key.$2.isNotEmpty)
+                                        Text(
+                                          key.$2,
+                                          style: TextStyle(
+                                            color: Colors.white.withOpacity(0.68),
+                                            fontSize: 8.5,
+                                            fontWeight: FontWeight.w600,
+                                            letterSpacing: 1.1,
+                                            height: 1.3,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KeyButton extends StatelessWidget {
+  const _KeyButton({required this.onTap, required this.child});
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 50,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF3B3038), Color(0xFF292127)],
+        ),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: const Color(0xFF4A3B43)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x66000000),
+            blurRadius: 6,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(11),
+          child: Center(child: child),
         ),
       ),
     );

@@ -160,6 +160,37 @@ class ProfileRepository {
     return _client.storage.from(avatarBucket).getPublicUrl(path);
   }
 
+  /// Counts for the profile stats tiles (best-effort; callers handle errors).
+  Future<int> loadConnectionsCount() async {
+    final me = _client.auth.currentUser;
+    if (me == null) throw StateError('Not signed in.');
+    final rows = await _client
+        .from('conversations')
+        .select('id')
+        .or('user_a.eq.${me.id},user_b.eq.${me.id}');
+    return rows.length;
+  }
+
+  Future<int> loadPostsCount() async {
+    final me = _client.auth.currentUser;
+    if (me == null) throw StateError('Not signed in.');
+    final rows = await _client
+        .from('posts')
+        .select('id')
+        .eq('author_id', me.id);
+    return rows.length;
+  }
+
+  Future<int> loadBlockedCount() async {
+    final me = _client.auth.currentUser;
+    if (me == null) throw StateError('Not signed in.');
+    final rows = await _client
+        .from('user_blocks')
+        .select('blocked_id')
+        .eq('blocker_id', me.id);
+    return rows.length;
+  }
+
   Future<void> updateSafetySetting({
     required String userId,
     bool? showOnlineStatus,

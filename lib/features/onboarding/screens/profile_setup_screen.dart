@@ -5,6 +5,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/guards/auth_guard.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/lovehub_widgets.dart';
 import '../utils/onboarding_repository.dart';
 import '../widgets/avatar_picker.dart';
 
@@ -163,150 +165,449 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+      backgroundColor: AppColors.background,
+      body: LoveHubBackground(
+        glowBottom: true,
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                child: Row(
                   children: [
+                    const GlowHeartMark(size: 26),
+                    const SizedBox(width: 8),
                     Text(
-                      'Set up your profile',
-                      style: theme.textTheme.headlineMedium?.copyWith(
+                      'Profile Setup',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const Spacer(),
                     Text(
-                      'Tell others a little about you. You can edit this later.',
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: theme.colorScheme.onSurface.withOpacity(0.75),
+                      'Step 1 of 1',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: AppColors.textMuted,
+                        fontSize: 11,
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                    Center(
-                      child: AvatarPicker(
-                        bytes: _photoBytes,
-                        enabled: !_saving,
-                        onPick: _pickPhoto,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    TextFormField(
-                      controller: _nameController,
-                      textCapitalization: TextCapitalization.words,
-                      textInputAction: TextInputAction.next,
-                      maxLength: 60,
-                      decoration: const InputDecoration(
-                        labelText: 'Full name',
-                        hintText: 'Your name',
-                        counterText: '',
-                      ),
-                      validator: (value) {
-                        final name = value?.trim() ?? '';
-                        if (name.length < 2) {
-                          return 'Enter your full name.';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    InkWell(
-                      onTap: _pickBirthDate,
-                      borderRadius: BorderRadius.circular(16),
-                      child: InputDecorator(
-                        decoration: const InputDecoration(
-                          labelText: 'Date of birth (18+)',
-                          suffixIcon: Icon(Icons.calendar_today_outlined),
-                        ),
-                        child: Text(
-                          _birthDate == null
-                              ? 'Select date of birth'
-                              : '${_birthDate!.day.toString().padLeft(2, '0')}/'
-                                  '${_birthDate!.month.toString().padLeft(2, '0')}/'
-                                  '${_birthDate!.year}',
-                          style: _birthDate == null
-                              ? theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurface
-                                      .withOpacity(0.5),
-                                )
-                              : theme.textTheme.bodyMedium,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Gender',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurface.withOpacity(0.75),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      children: _genders.entries.map((entry) {
-                        return ChoiceChip(
-                          label: Text(entry.value),
-                          selected: _gender == entry.key,
-                          onSelected: _saving
-                              ? null
-                              : (selected) => setState(() {
-                                    _gender = selected ? entry.key : null;
-                                    _error = null;
-                                  }),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _bioController,
-                      textCapitalization: TextCapitalization.sentences,
-                      maxLines: 3,
-                      maxLength: 200,
-                      decoration: const InputDecoration(
-                        labelText: 'Short bio',
-                        hintText: 'A few words about you',
-                      ),
-                      validator: (value) {
-                        final bio = value?.trim() ?? '';
-                        if (bio.length > 200) return 'Bio must be 200 characters or less.';
-                        return null;
-                      },
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        _error!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.error,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 20),
-                    FilledButton(
-                      onPressed: _saving ? null : _submit,
-                      child: _saving
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Complete profile'),
                     ),
                   ],
                 ),
               ),
-            ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                child: Container(
+                  height: 4,
+                  decoration: BoxDecoration(
+                    gradient: AppGradients.primaryButton,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primary.withOpacity(0.4),
+                        blurRadius: 8,
+                        spreadRadius: -1,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 460),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Create Your Profile',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                fontSize: 25,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.6,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Let people know who you are',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: AppColors.textSecondary.withOpacity(0.85),
+                                fontSize: 13.5,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Center(
+                              child: AvatarPicker(
+                                bytes: _photoBytes,
+                                enabled: !_saving,
+                                onPick: _pickPhoto,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            GlassCard(
+                              padding:
+                                  const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                              radius: 20,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const _FieldLabel('Full Name'),
+                                  const SizedBox(height: 8),
+                                  TextFormField(
+                                    controller: _nameController,
+                                    textCapitalization:
+                                        TextCapitalization.words,
+                                    textInputAction: TextInputAction.next,
+                                    maxLength: 60,
+                                    style: theme.textTheme.bodyMedium
+                                        ?.copyWith(fontSize: 14),
+                                    decoration: const InputDecoration(
+                                      hintText: 'Enter your name',
+                                      counterText: '',
+                                      contentPadding: EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 13,
+                                      ),
+                                    ),
+                                    validator: (value) {
+                                      final name = value?.trim() ?? '';
+                                      if (name.length < 2) {
+                                        return 'Enter your full name.';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            GlassCard(
+                              padding:
+                                  const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                              radius: 20,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    flex: 5,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const _FieldLabel('Date of Birth'),
+                                        const SizedBox(height: 8),
+                                        GestureDetector(
+                                          onTap: _saving
+                                              ? null
+                                              : _pickBirthDate,
+                                          child: Container(
+                                            height: 46,
+                                            padding: const EdgeInsets
+                                                .symmetric(horizontal: 11),
+                                            alignment: Alignment.centerLeft,
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFF140E12),
+                                              borderRadius:
+                                                  BorderRadius.circular(13),
+                                              border: Border.all(
+                                                color: AppColors.border,
+                                              ),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    _birthDate == null
+                                                        ? 'DD / MM / YYYY'
+                                                        : '${_birthDate!.day.toString().padLeft(2, '0')} / '
+                                                            '${_birthDate!.month.toString().padLeft(2, '0')} / '
+                                                            '${_birthDate!.year}',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: theme.textTheme
+                                                        .bodySmall
+                                                        ?.copyWith(
+                                                      color: _birthDate == null
+                                                          ? AppColors.textMuted
+                                                          : AppColors
+                                                              .textPrimary,
+                                                      fontSize: 12.5,
+                                                      fontWeight:
+                                                          _birthDate == null
+                                                              ? FontWeight.w400
+                                                              : FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const Icon(
+                                                  Icons
+                                                      .calendar_today_outlined,
+                                                  size: 15,
+                                                  color: AppColors.accent,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          'Must be 18+',
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                            color: AppColors.textMuted,
+                                            fontSize: 10.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    flex: 6,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const _FieldLabel('Gender'),
+                                        const SizedBox(height: 8),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 6,
+                                          children: _genders.entries
+                                              .map((entry) {
+                                            final selected =
+                                                _gender == entry.key;
+                                            final icon = switch (entry.key) {
+                                              'female' => Icons.female_rounded,
+                                              'male' => Icons.male_rounded,
+                                              _ => Icons.person_outline_rounded,
+                                            };
+                                            return GestureDetector(
+                                              onTap: _saving
+                                                  ? null
+                                                  : () => setState(() {
+                                                        _gender = selected
+                                                            ? null
+                                                            : entry.key;
+                                                        _error = null;
+                                                      }),
+                                              child: AnimatedContainer(
+                                                duration: const Duration(
+                                                  milliseconds: 160,
+                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 8,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  gradient: selected
+                                                      ? AppGradients
+                                                          .primarySoft
+                                                      : null,
+                                                  color: selected
+                                                      ? null
+                                                      : AppColors.surfaceHigh,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                    AppRadius.pill,
+                                                  ),
+                                                  border: Border.all(
+                                                    color: selected
+                                                        ? Colors.transparent
+                                                        : AppColors.border,
+                                                  ),
+                                                  boxShadow: selected
+                                                      ? [
+                                                          BoxShadow(
+                                                            color: AppColors
+                                                                .primary
+                                                                .withOpacity(
+                                                                    0.3),
+                                                            blurRadius: 10,
+                                                            offset:
+                                                                const Offset(
+                                                                    0, 3),
+                                                          ),
+                                                        ]
+                                                      : const [],
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      icon,
+                                                      size: 12,
+                                                      color: selected
+                                                          ? Colors.white
+                                                          : AppColors
+                                                              .textSecondary,
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    Text(
+                                                      entry.value,
+                                                      style: TextStyle(
+                                                        color: selected
+                                                            ? Colors.white
+                                                            : AppColors
+                                                                .textSecondary,
+                                                        fontSize: 11.5,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        height: 1.1,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            );
+                                          }).toList(),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            GlassCard(
+                              padding:
+                                  const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                              radius: 20,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const _FieldLabel('Short Bio'),
+                                  const SizedBox(height: 8),
+                                  TextFormField(
+                                    controller: _bioController,
+                                    textCapitalization:
+                                        TextCapitalization.sentences,
+                                    maxLines: 3,
+                                    maxLength: 200,
+                                    style: theme.textTheme.bodyMedium
+                                        ?.copyWith(fontSize: 14),
+                                    decoration: const InputDecoration(
+                                      hintText:
+                                          "What's on your mind? E.g., Looking for good friendship with decent people…",
+                                      contentPadding: EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 13,
+                                      ),
+                                    ),
+                                    validator: (value) {
+                                      final bio = value?.trim() ?? '';
+                                      if (bio.length > 200) {
+                                        return 'Bio must be 200 characters or less.';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_error != null) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.error.withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AppColors.error.withOpacity(0.3),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.error_outline_rounded,
+                                      size: 16,
+                                      color: AppColors.error,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        _error!,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                          color: const Color(0xFFFF8FA6),
+                                          fontWeight: FontWeight.w500,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 20),
+                            GradientButton(
+                              label: 'Complete Profile',
+                              loading: _saving,
+                              onPressed: _saving ? null : _submit,
+                            ),
+                            const SizedBox(height: 14),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.lock_outline_rounded,
+                                  size: 13,
+                                  color: AppColors.textMuted,
+                                ),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    '18+ only • Your email stays private',
+                                    style: theme.textTheme.labelSmall
+                                        ?.copyWith(
+                                      color: AppColors.textMuted,
+                                      fontSize: 10.5,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: AppColors.textSecondary,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+          ),
     );
   }
 }

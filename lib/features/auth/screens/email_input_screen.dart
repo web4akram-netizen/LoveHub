@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/lovehub_widgets.dart';
 import '../utils/email_domain_guard.dart';
 import '../widgets/auth_shell.dart';
 import 'email_otp_screen.dart';
@@ -65,81 +67,135 @@ class _EmailInputScreenState extends State<EmailInputScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final title = widget.isSignUp ? 'Create your account' : 'Welcome back';
-    final subtitle = widget.isSignUp
-        ? 'Enter your email to get a 6-digit verification code.'
-        : 'Enter your email to receive a 6-digit login code.';
 
     return AuthShell(
-      title: title,
-      subtitle: subtitle,
+      barTitle: 'Login or Sign Up',
+      title: 'Enter your email address',
+      subtitle: 'We’ll send a 6-digit verification code to your email.\nNo password needed.',
+      footer: Text(
+        'Safe & secure • 100% genuine users only',
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: AppColors.textMuted,
+        ),
+      ),
       child: Form(
         key: _formKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextFormField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(
-                labelText: 'Email address',
-                hintText: 'you@example.com',
+            GlassCard(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'EMAIL ADDRESS',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      letterSpacing: 1.2,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    textInputAction: TextInputAction.done,
+                    style: theme.textTheme.bodyMedium,
+                    decoration: const InputDecoration(
+                      hintText: 'name@example.com',
+                      prefixIcon: Icon(Icons.mail_outline_rounded, size: 20),
+                    ),
+                    validator: (value) => EmailDomainGuard.validate(value ?? ''),
+                    onFieldSubmitted: (_) => _loading ? null : _submit(),
+                  ),
+                ],
               ),
-              validator: (value) => EmailDomainGuard.validate(value ?? ''),
-              onFieldSubmitted: (_) => _loading ? null : _submit(),
             ),
-            const SizedBox(height: 12),
-            CheckboxListTile(
-              value: _isAdult,
-              onChanged: _loading
-                  ? null
-                  : (v) => setState(() {
-                        _isAdult = v ?? false;
-                        _error = null;
-                      }),
-              controlAffinity: ListTileControlAffinity.leading,
-              contentPadding: EdgeInsets.zero,
-              title: const Text('I confirm I am 18 years or older.'),
-            ),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Text(
-                'Email verification is used in this phase. Phone/SMS verification will be added in a future update.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withOpacity(0.75),
+            const SizedBox(height: 14),
+            Semantics(
+              checked: _isAdult,
+              button: true,
+              label: 'I am 18 years of age or older',
+              child: InkWell(
+                onTap: _loading
+                    ? null
+                    : () => setState(() {
+                          _isAdult = !_isAdult;
+                          _error = null;
+                        }),
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          gradient: _isAdult ? AppGradients.primarySoft : null,
+                          color: _isAdult ? null : AppColors.surfaceHigh,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: _isAdult
+                                ? Colors.transparent
+                                : AppColors.border,
+                            width: 1.4,
+                          ),
+                          boxShadow: _isAdult
+                              ? [
+                                  BoxShadow(
+                                    color: AppColors.primary.withOpacity(0.35),
+                                    blurRadius: 10,
+                                    spreadRadius: -2,
+                                  ),
+                                ]
+                              : const [],
+                        ),
+                        child: _isAdult
+                            ? const Icon(
+                                Icons.check_rounded,
+                                size: 16,
+                                color: Colors.white,
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'I am 18 years of age or older',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
+            ),
+            const SizedBox(height: 10),
+            const InfoTile(
+              text: 'A 6-digit code keeps your account safe — never share it with anyone.',
+              icon: Icons.info_outline_rounded,
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
               Text(
                 _error!,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
+                  color: const Color(0xFFFF8FA6),
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ],
             const SizedBox(height: 20),
-            FilledButton(
+            GradientButton(
+              label: 'Send Verification Code',
+              loading: _loading,
               onPressed: _loading ? null : _submit,
-              child: _loading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Continue'),
-            ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: _loading ? null : () => Navigator.of(context).maybePop(),
-              child: const Text('Back'),
             ),
           ],
         ),

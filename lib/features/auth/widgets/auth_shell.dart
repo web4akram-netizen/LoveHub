@@ -1,55 +1,110 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/lovehub_widgets.dart';
+
+/// Shared layout shell for the email + OTP auth screens.
 class AuthShell extends StatelessWidget {
   const AuthShell({
     super.key,
+    this.barTitle,
+    this.hero,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
+    this.subtitleWidget,
     required this.child,
     this.footer,
   });
 
+  final String? barTitle;
+  final Widget? hero;
   final String title;
-  final String subtitle;
+  final String? subtitle;
+  final Widget? subtitleWidget;
   final Widget child;
   final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 24),
-                  Text(
-                    title,
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+      backgroundColor: AppColors.background,
+      body: LoveHubBackground(
+        child: SafeArea(
+          child: Column(
+            children: [
+              SizedBox(
+                height: 52,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned(
+                      left: 8,
+                      child: IconButton(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        tooltip: 'Back',
+                        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurface.withOpacity(0.75),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  child,
-                  if (footer != null) ...[
-                    const SizedBox(height: 20),
-                    footer!,
+                    barTitle == null
+                        ? const GlowHeartMark(size: 26)
+                        : Text(
+                            barTitle!,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                   ],
-                ],
+                ),
               ),
-            ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 18, 24, 28),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 460),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: hero ?? const GlowHeartMark(size: 64),
+                          ),
+                          const SizedBox(height: 22),
+                          Text(
+                            title,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontSize: 27,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          if (subtitle != null || subtitleWidget != null) ...[
+                            const SizedBox(height: 10),
+                            subtitleWidget ??
+                                Text(
+                                  subtitle!,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: AppColors.textSecondary.withOpacity(0.9),
+                                    height: 1.5,
+                                  ),
+                                ),
+                          ],
+                          const SizedBox(height: 26),
+                          child,
+                          if (footer != null) ...[
+                            const SizedBox(height: 24),
+                            Center(child: footer!),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

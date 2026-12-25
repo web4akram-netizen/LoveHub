@@ -133,15 +133,27 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
     }
   }
 
-  void _openChatWith(NearbyUser user) {
+  void _openChat({
+    required String userId,
+    required String userName,
+    String userAvatarUrl = '',
+  }) {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ChatRoomScreen(
-          otherUserId: user.id,
-          otherUserName: user.fullName,
-          otherUserAvatarUrl: user.avatarUrl,
+          otherUserId: userId,
+          otherUserName: userName,
+          otherUserAvatarUrl: userAvatarUrl,
         ),
       ),
+    );
+  }
+
+  void _openChatWith(NearbyUser user) {
+    _openChat(
+      userId: user.id,
+      userName: user.fullName,
+      userAvatarUrl: user.avatarUrl,
     );
   }
 
@@ -149,36 +161,147 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final tabs = <Widget>[
       DiscoverScreen(onMessageUser: _openChatWith),
-      const FeedScreen(),
+      FeedScreen(
+        onMessageUser: (userId, userName, userAvatarUrl) => _openChat(
+          userId: userId,
+          userName: userName,
+          userAvatarUrl: userAvatarUrl,
+        ),
+      ),
       const ChatsOverviewScreen(),
       const MyProfileSettingsScreen(),
     ];
 
     return Scaffold(
+      backgroundColor: AppColors.background,
       body: IndexedStack(index: _index, children: tabs),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (index) => setState(() => _index = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.explore_outlined),
-            selectedIcon: Icon(Icons.explore),
-            label: 'Discover',
+      bottomNavigationBar: _LoveHubBottomNav(
+        index: _index,
+        onChanged: (index) => setState(() => _index = index),
+      ),
+    );
+  }
+}
+
+class _LoveHubBottomNav extends StatelessWidget {
+  const _LoveHubBottomNav({required this.index, required this.onChanged});
+
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  static const _items = <({IconData icon, IconData activeIcon, String label})>[
+    (
+      icon: Icons.explore_outlined,
+      activeIcon: Icons.explore_rounded,
+      label: 'Discover',
+    ),
+    (
+      icon: Icons.dynamic_feed_outlined,
+      activeIcon: Icons.dynamic_feed_rounded,
+      label: 'Feed',
+    ),
+    (
+      icon: Icons.chat_bubble_outline_rounded,
+      activeIcon: Icons.chat_bubble_rounded,
+      label: 'Chats',
+    ),
+    (
+      icon: Icons.person_outline_rounded,
+      activeIcon: Icons.person_rounded,
+      label: 'Profile',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface.withOpacity(0.98),
+        border: Border(
+          top: BorderSide(color: AppColors.borderSoft.withOpacity(0.9)),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.35),
+            blurRadius: 18,
+            offset: const Offset(0, -6),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.dynamic_feed_outlined),
-            selectedIcon: Icon(Icons.dynamic_feed),
-            label: 'Feed',
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 66,
+          child: Row(
+            children: [
+              for (var i = 0; i < _items.length; i++)
+                Expanded(
+                  child: _BottomNavItem(
+                    item: _items[i],
+                    selected: i == index,
+                    onTap: () => onChanged(i),
+                  ),
+                ),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline),
-            selectedIcon: Icon(Icons.chat_bubble),
-            label: 'Chats',
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomNavItem extends StatelessWidget {
+  const _BottomNavItem({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ({IconData icon, IconData activeIcon, String label}) item;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+            decoration: BoxDecoration(
+              gradient: selected ? AppGradients.primarySoft : null,
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: AppColors.primary.withOpacity(0.38),
+                        blurRadius: 12,
+                        spreadRadius: -2,
+                        offset: const Offset(0, 3),
+                      ),
+                    ]
+                  : const [],
+            ),
+            child: Icon(
+              selected ? item.activeIcon : item.icon,
+              size: 21,
+              color: selected ? Colors.white : AppColors.textMuted,
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Profile',
+          const SizedBox(height: 4),
+          Text(
+            item.label,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? AppColors.primaryLight : AppColors.textMuted,
+              letterSpacing: 0.1,
+            ),
           ),
         ],
       ),
