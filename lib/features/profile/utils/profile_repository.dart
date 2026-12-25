@@ -165,9 +165,10 @@ class ProfileRepository {
     final me = _client.auth.currentUser;
     if (me == null) throw StateError('Not signed in.');
     final rows = await _client
-        .from('conversations')
+        .from('user_connections')
         .select('id')
-        .or('user_a.eq.${me.id},user_b.eq.${me.id}');
+        .eq('status', 'accepted')
+        .or('sender_id.eq.${me.id},receiver_id.eq.${me.id}');
     return rows.length;
   }
 

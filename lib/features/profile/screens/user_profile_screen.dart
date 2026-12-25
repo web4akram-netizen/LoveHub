@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../../connections/utils/connection_repository.dart';
+import '../../connections/widgets/connection_action_bar.dart';
 import '../utils/profile_repository.dart';
 
 class UserProfileScreen extends StatefulWidget {
@@ -30,17 +34,28 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   ];
 
   final _repo = ProfileRepository();
+  final _connectionRepo = ConnectionRepository();
   UserProfile? _profile;
+  ConnectionStatus _connectionStatus = ConnectionStatus.none;
   bool _blockedByMe = false;
   bool _loading = true;
   bool _blocking = false;
   bool _reporting = false;
+  bool _connectionBusy = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  Future<ConnectionStatus> _safeLoadConnectionStatus() async {
+    try {
+      return await _connectionRepo.loadStatus(widget.userId);
+    } catch (_) {
+      return ConnectionStatus.none;
+    }
   }
 
   Future<void> _load() async {
@@ -52,17 +67,135 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       final results = await Future.wait<dynamic>([
         _repo.loadProfile(widget.userId),
         _repo.isBlockedByMe(widget.userId),
+        _safeLoadConnectionStatus(),
       ]);
       if (!mounted) return;
       setState(() {
         _profile = results[0] as UserProfile;
         _blockedByMe = results[1] as bool;
+        _connectionStatus = results[2] as ConnectionStatus;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'Could not load this profile.');
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _refreshConnectionStatus() async {
+    final status = await _safeLoadConnectionStatus();
+    if (!mounted) return;
+    setState(() => _connectionStatus = status);
+  }
+
+  Future<void> _connect() async {
+    if (_connectionBusy) return;
+    setState(() => _connectionBusy = true);
+    try {
+      final result = await _connectionRepo.sendRequest(widget.userId);
+      if (!mounted) return;
+      if (result.ok) {
+        await _refreshConnectionStatus();
+        if (!mounted) return;
+        final status = _connectionStatus;
+        if (status == ConnectionStatus.accepted) {
+          _showSnack('You are already connected with $_displayName.');
+        } else if (status == ConnectionStatus.pendingReceived) {
+          _showSnack('$_displayName sent you a connection request.');
+        } else {
+          _showSnack('Connection request sent to $_displayName.');
+        }
+      } else {
+        _showSnack(connectionErrorMessage(result));
+      }
+    } catch (_) {
+      if (mounted) {
+        _showSnack('Could not send connection request. Please retry.');
+      }
+    } finally {
+      if (mounted) setState(() => _connectionBusy = false);
+    }
+  }
+
+  Future<void> _respondConnection(bool accept) async {
+    if (_connectionBusy) return;
+    setState(() => _connectionBusy = true);
+    try {
+      final result = await _connectionRepo.respond(
+        senderId: widget.userId,
+        accept: accept,
+      );
+      if (!mounted) return;
+      if (result.ok) {
+        await _refreshConnectionStatus();
+        if (!mounted) return;
+        _showSnack(
+          accept
+              ? 'Connected with $_displayName • Unlimited chat unlocked.'
+              : 'Request from $_displayName declined.',
+        );
+      } else {
+        _showSnack(connectionErrorMessage(result));
+      }
+    } catch (_) {
+      if (mounted) _showSnack('Could not update request. Please retry.');
+    } finally {
+      if (mounted) setState(() => _connectionBusy = false);
+    }
+  }
+
+  Future<void> _disconnectConnection() async {
+    if (_connectionBusy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Unfriend $_displayName?'),
+        content: const Text(
+          'Unlimited chat will end and the 5-message reply limit will apply '
+          'again. You can send a new connection request later.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Unfriend'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _connectionBusy) return;
+    setState(() => _connectionBusy = true);
+    try {
+      final result = await _connectionRepo.disconnect(widget.userId);
+      if (!mounted) return;
+      if (result.ok) {
+        await _refreshConnectionStatus();
+        if (!mounted) return;
+        _showSnack(
+          'Disconnected from $_displayName. 5-message reply limit applies again.',
+        );
+      } else {
+        _showSnack(connectionErrorMessage(result));
+      }
+    } catch (_) {
+      if (mounted) _showSnack('Could not disconnect. Please retry.');
+    } finally {
+      if (mounted) setState(() => _connectionBusy = false);
     }
   }
 
@@ -100,6 +233,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     setState(() => _blocking = true);
     try {
       await _repo.blockUser(widget.userId);
+      try {
+        await _connectionRepo.disconnect(widget.userId);
+      } catch (_) {
+        // Blocking already enforces message visibility server-side.
+      }
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (_) {
@@ -393,6 +531,90 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 height: 1.5,
               ),
             ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        const SectionLabel('Connection'),
+        GlassCard(
+          padding: const EdgeInsets.all(16),
+          radius: 20,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    _connectionStatus == ConnectionStatus.accepted
+                        ? Icons.favorite_rounded
+                        : Icons.link_rounded,
+                    size: 18,
+                    color: _connectionStatus == ConnectionStatus.accepted
+                        ? AppColors.success
+                        : AppColors.accent,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      switch (_connectionStatus) {
+                        ConnectionStatus.accepted =>
+                          'Connected • Unlimited Chat',
+                        ConnectionStatus.pendingSent => 'Request Sent',
+                        ConnectionStatus.pendingReceived =>
+                          'Connection request',
+                        ConnectionStatus.declined => 'Request declined',
+                        ConnectionStatus.disconnected => 'Disconnected',
+                        ConnectionStatus.none => 'Not connected',
+                      },
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                switch (_connectionStatus) {
+                  ConnectionStatus.accepted =>
+                    'You and $name can message each other without the 5-message reply limit.',
+                  ConnectionStatus.pendingSent =>
+                    'Your connection request is waiting for $name to accept.',
+                  ConnectionStatus.pendingReceived =>
+                    '$name wants to connect with you. Accept to unlock unlimited chat.',
+                  ConnectionStatus.declined =>
+                    'Your previous request was declined. You can send a new connection request.',
+                  ConnectionStatus.disconnected =>
+                    'You are not connected. Chat uses the 5-message reply limit until you reconnect.',
+                  ConnectionStatus.none =>
+                    'Connect with $name to unlock unlimited chat. Until then, the 5-message reply limit applies.',
+                },
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppColors.textSecondary.withOpacity(0.88),
+                  fontSize: 12.5,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (_blockedByMe)
+                Text(
+                  'Unblock this user to connect or reconnect.',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: AppColors.textMuted,
+                    fontSize: 11.5,
+                  ),
+                )
+              else
+                ConnectionActionBar(
+                  status: _connectionStatus,
+                  busy: _connectionBusy,
+                  showDisconnect: true,
+                  onConnect: () => unawaited(_connect()),
+                  onAccept: () => unawaited(_respondConnection(true)),
+                  onDecline: () => unawaited(_respondConnection(false)),
+                  onDisconnect: () => unawaited(_disconnectConnection()),
+                ),
+            ],
           ),
         ),
         const SizedBox(height: 18),

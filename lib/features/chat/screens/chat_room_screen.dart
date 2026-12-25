@@ -5,6 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../../connections/utils/connection_repository.dart';
+import '../../connections/widgets/connection_action_bar.dart';
 import '../../profile/screens/user_profile_screen.dart';
 import '../utils/chat_repository.dart';
 import '../utils/chat_read_store.dart';
@@ -34,6 +36,7 @@ class ChatRoomScreen extends StatefulWidget {
 class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final _repo = ChatRepository();
   final _readStore = ChatReadStore();
+  final _connectionRepo = ConnectionRepository();
   final _inputController = TextEditingController();
   final _scrollController = ScrollController();
 
@@ -49,6 +52,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   bool _lastSenderIsMe = false;
   int _unrepliedStreak = 0;
   String? _lastMarkedMessageId;
+  ConnectionStatus _connectionStatus = ConnectionStatus.none;
+  bool _connectionBusy = false;
   Timer? _poll;
 
   @override
@@ -72,8 +77,20 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     super.dispose();
   }
 
+  Future<ConnectionStatus> _safeLoadConnectionStatus() async {
+    try {
+      return await _connectionRepo.loadStatus(widget.otherUserId);
+    } catch (_) {
+      return ConnectionStatus.none;
+    }
+  }
+
   Future<void> _bootstrap() async {
     try {
+      final status = await _safeLoadConnectionStatus();
+      if (!mounted) return;
+      setState(() => _connectionStatus = status);
+
       var convId = _conversationId;
       convId ??= await _repo.findConversationId(widget.otherUserId);
       if (!mounted) return;
@@ -94,7 +111,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   Future<void> _refresh({bool silent = false}) async {
     final convId = _conversationId;
-    if (convId == null || _refreshing) return;
+    if (convId == null) {
+      final status = await _safeLoadConnectionStatus();
+      if (!mounted) return;
+      setState(() => _connectionStatus = status);
+      return;
+    }
+    if (_refreshing) return;
     _refreshing = true;
     if (!silent) {
       setState(() {
@@ -106,26 +129,31 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       final results = await Future.wait<dynamic>([
         _repo.loadMessages(convId),
         _repo.loadConversationState(convId),
+        _safeLoadConnectionStatus(),
       ]);
       if (!mounted) return;
 
       final messages = results[0] as List<ChatMessage>;
       final state = results[1] as ConversationState?;
+      final connectionStatus = results[2] as ConnectionStatus;
+      final connected = connectionStatus == ConnectionStatus.accepted;
       final lastSenderIsMe = state?.lastSenderId == _meId;
       final streak = state?.unrepliedStreak ?? 0;
-      final gateLocked =
-          lastSenderIsMe && streak >= ChatRepository.replyGateLimit;
+      final gateLocked = !connected &&
+          lastSenderIsMe &&
+          streak >= ChatRepository.replyGateLimit;
 
       setState(() {
         _messages = messages;
         _loading = false;
         _loadError = null;
+        _connectionStatus = connectionStatus;
         _lastSenderIsMe = lastSenderIsMe;
         _unrepliedStreak = streak;
         if (gateLocked) {
           _lock = _LockReason.replyGate;
         } else if (_lock == _LockReason.replyGate) {
-          // Someone replied (or state reset) -> unlock.
+          // Someone replied, connection accepted, or state reset -> unlock.
           _lock = null;
         }
       });
@@ -170,12 +198,143 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         ),
       ),
     );
-    if (blocked == true && mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    if (blocked == true) {
+      Navigator.of(context).pop();
+    } else {
+      await _refresh(silent: true);
+    }
+  }
+
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _refreshConnectionStatus() async {
+    final status = await _safeLoadConnectionStatus();
+    if (!mounted) return;
+    setState(() => _connectionStatus = status);
+  }
+
+  Future<void> _connectFromChat() async {
+    if (_connectionBusy) return;
+    setState(() => _connectionBusy = true);
+    try {
+      final result = await _connectionRepo.sendRequest(widget.otherUserId);
+      if (!mounted) return;
+      if (result.ok) {
+        await _refreshConnectionStatus();
+        if (!mounted) return;
+        final status = _connectionStatus;
+        if (status == ConnectionStatus.accepted) {
+          _showSnack('You are already connected with ${widget.otherUserName}.');
+        } else if (status == ConnectionStatus.pendingReceived) {
+          _showSnack('${widget.otherUserName} sent you a connection request.');
+        } else {
+          _showSnack('Connection request sent to ${widget.otherUserName}.');
+        }
+        await _refresh(silent: true);
+      } else {
+        _showSnack(connectionErrorMessage(result));
+      }
+    } catch (_) {
+      if (mounted) {
+        _showSnack('Could not send connection request. Please retry.');
+      }
+    } finally {
+      if (mounted) setState(() => _connectionBusy = false);
+    }
+  }
+
+  Future<void> _respondConnection(bool accept) async {
+    if (_connectionBusy) return;
+    setState(() => _connectionBusy = true);
+    try {
+      final result = await _connectionRepo.respond(
+        senderId: widget.otherUserId,
+        accept: accept,
+      );
+      if (!mounted) return;
+      if (result.ok) {
+        await _refreshConnectionStatus();
+        if (!mounted) return;
+        _showSnack(
+          accept
+              ? 'Connected with ${widget.otherUserName} • Unlimited chat unlocked.'
+              : 'Request from ${widget.otherUserName} declined.',
+        );
+        await _refresh(silent: true);
+      } else {
+        _showSnack(connectionErrorMessage(result));
+      }
+    } catch (_) {
+      if (mounted) _showSnack('Could not update request. Please retry.');
+    } finally {
+      if (mounted) setState(() => _connectionBusy = false);
+    }
+  }
+
+  Future<void> _disconnectConnection() async {
+    if (_connectionBusy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Unfriend ${widget.otherUserName}?'),
+        content: const Text(
+          'Unlimited chat will end and the 5-message reply limit will apply '
+          'again. You can send a new connection request later.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Unfriend'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _connectionBusy) return;
+    setState(() => _connectionBusy = true);
+    try {
+      final result = await _connectionRepo.disconnect(widget.otherUserId);
+      if (!mounted) return;
+      if (result.ok) {
+        setState(() {
+          _connectionStatus = ConnectionStatus.disconnected;
+          _lock = null;
+        });
+        await _refresh(silent: true);
+        if (!mounted) return;
+        _showSnack(
+          'Disconnected from ${widget.otherUserName}. 5-message reply limit applies again.',
+        );
+      } else {
+        _showSnack(connectionErrorMessage(result));
+      }
+    } catch (_) {
+      if (mounted) _showSnack('Could not disconnect. Please retry.');
+    } finally {
+      if (mounted) setState(() => _connectionBusy = false);
+    }
   }
 
   Future<void> _send() async {
     final text = _inputController.text.trim();
-    if (text.isEmpty || _sending || _lock != null) return;
+    if (text.isEmpty ||
+        _sending ||
+        (_lock != null && _connectionStatus != ConnectionStatus.accepted)) {
+      return;
+    }
 
     FocusScope.of(context).unfocus();
     setState(() {
@@ -197,6 +356,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         await _refresh(silent: true);
       } else if (result.isReplyGateLocked) {
         setState(() => _lock = _LockReason.replyGate);
+        await _refresh(silent: true);
       } else if (result.isBlocked) {
         setState(() => _sendError = 'You cannot message this user.');
       } else if (result.error == 'SELF_MESSAGE') {
@@ -226,6 +386,18 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           child: Column(
             children: [
               _buildHeader(theme),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: ConnectionActionBar(
+                  status: _connectionStatus,
+                  busy: _connectionBusy,
+                  showDisconnect: true,
+                  onConnect: () => unawaited(_connectFromChat()),
+                  onAccept: () => unawaited(_respondConnection(true)),
+                  onDecline: () => unawaited(_respondConnection(false)),
+                  onDisconnect: () => unawaited(_disconnectConnection()),
+                ),
+              ),
               Expanded(child: _buildMessages(theme)),
               _buildBottom(theme),
             ],
@@ -362,9 +534,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'You can send up to ${ChatRepository.replyGateLimit} messages '
-                'before they reply. Once they reply, you can send '
-                '${ChatRepository.replyGateLimit} more.',
+                _connectionStatus == ConnectionStatus.accepted
+                    ? 'You are connected — unlimited messages unlocked.'
+                    : 'You can send up to ${ChatRepository.replyGateLimit} messages '
+                        'before they reply. Once they reply, you can send '
+                        '${ChatRepository.replyGateLimit} more.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: AppColors.textSecondary.withOpacity(0.8),
@@ -393,7 +567,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   Widget _buildBottom(ThemeData theme) {
-    final lock = _lock;
+    final lock = _connectionStatus == ConnectionStatus.accepted ? null : _lock;
 
     if (lock != null) {
       const limit = ChatRepository.replyGateLimit;
@@ -488,7 +662,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (_lastSenderIsMe && _unrepliedStreak > 0)
+          if (_connectionStatus != ConnectionStatus.accepted &&
+              _lastSenderIsMe &&
+              _unrepliedStreak > 0)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Container(

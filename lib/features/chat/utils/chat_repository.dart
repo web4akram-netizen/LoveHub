@@ -58,19 +58,22 @@ class SendMessageResult {
     this.error,
     this.conversationId,
     this.unrepliedStreak = 0,
+    this.unlimited = false,
   });
 
   final bool ok;
   final String? error;
   final String? conversationId;
   final int unrepliedStreak;
+  final bool unlimited;
 
   bool get isReplyGateLocked => error == 'REPLY_GATE_LOCKED';
   bool get isBlocked => error == 'BLOCKED';
 }
 
 /// Chat data access. Writes always go through `public.send_message_guarded`
-/// (server-enforced block and 5-message reply-gate; daily DMs are unlimited).
+/// (server-enforced block, connection-aware unlimited chat and 5-message
+/// reply-gate; daily DMs are unlimited).
 class ChatRepository {
   ChatRepository({SupabaseClient? client})
       : _client = client ?? Supabase.instance.client;
@@ -235,6 +238,7 @@ class ChatRepository {
       error: map['error'] as String?,
       conversationId: map['conversation_id'] as String?,
       unrepliedStreak: (map['unreplied_streak'] as num?)?.toInt() ?? 0,
+      unlimited: map['unlimited_chat'] == true,
     );
   }
 

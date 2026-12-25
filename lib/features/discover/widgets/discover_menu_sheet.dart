@@ -17,12 +17,14 @@ class DiscoverMenuSheet extends StatefulWidget {
     required this.onRefresh,
     required this.onPreferencesChanged,
     required this.onOpenBlockedUsers,
+    required this.onOpenRequests,
   });
 
   final DiscoverPreferences initialPreferences;
   final VoidCallback onRefresh;
   final ValueChanged<DiscoverPreferences> onPreferencesChanged;
   final VoidCallback onOpenBlockedUsers;
+  final VoidCallback onOpenRequests;
 
   @override
   State<DiscoverMenuSheet> createState() => _DiscoverMenuSheetState();
@@ -219,6 +221,15 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
           title: 'Filter Preferences',
           subtitle: _prefs.summary,
           onTap: _openFilters,
+        ),
+        _MenuTile(
+          icon: Icons.person_add_rounded,
+          title: 'Connection Requests',
+          subtitle: 'Accept or decline incoming connect requests',
+          onTap: () {
+            Navigator.of(context).pop();
+            widget.onOpenRequests();
+          },
         ),
         _MenuTile(
           icon: Icons.security_rounded,
@@ -585,6 +596,13 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
           title: 'Privacy',
           body:
               'Your exact location is never shown. You can hide approximate distance from Profile Settings, and blocked users never see you.',
+        ),
+        const SizedBox(height: 10),
+        const _RuleCard(
+          icon: Icons.link_rounded,
+          title: 'Connections & unlimited chat',
+          body:
+              'Accepting a connection unlocks unlimited messages between you two. Declining, unfriending or disconnecting returns the chat to the 5-message reply limit until you reconnect.',
         ),
         const SizedBox(height: 14),
         _Panel(

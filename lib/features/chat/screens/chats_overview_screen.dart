@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../../connections/screens/connection_requests_screen.dart';
 import '../utils/chat_repository.dart';
 import '../widgets/chat_skeletons.dart';
 import '../widgets/conversation_tile.dart';
@@ -43,6 +44,13 @@ class _ChatsOverviewScreenState extends State<ChatsOverviewScreen> {
     }
   }
 
+  Future<void> _openRequests() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const ConnectionRequestsScreen()),
+    );
+    if (mounted) await _load();
+  }
+
   Future<void> _openConversation(ConversationSummary conversation) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -72,6 +80,11 @@ class _ChatsOverviewScreenState extends State<ChatsOverviewScreen> {
                 title: 'Chats',
                 padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
                 actions: [
+                  HeaderIconButton(
+                    icon: Icons.person_add_rounded,
+                    onTap: _openRequests,
+                    tooltip: 'Connection requests',
+                  ),
                   HeaderIconButton(
                     icon: Icons.refresh_rounded,
                     onTap: _load,

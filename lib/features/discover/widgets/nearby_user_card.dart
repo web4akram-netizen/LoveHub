@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../../connections/utils/connection_repository.dart';
+import '../../connections/widgets/connection_action_bar.dart';
 import '../utils/discover_preferences.dart';
 import '../utils/discover_repository.dart';
 
@@ -12,12 +14,22 @@ class NearbyUserCard extends StatelessWidget {
     required this.onMessage,
     this.onTap,
     this.distanceMode = DiscoverDistanceMode.kilometers,
+    this.connectionStatus = ConnectionStatus.none,
+    this.connectionBusy = false,
+    this.onConnect,
+    this.onAccept,
+    this.onDecline,
   });
 
   final NearbyUser user;
   final VoidCallback onMessage;
   final VoidCallback? onTap;
   final DiscoverDistanceMode distanceMode;
+  final ConnectionStatus connectionStatus;
+  final bool connectionBusy;
+  final VoidCallback? onConnect;
+  final VoidCallback? onAccept;
+  final VoidCallback? onDecline;
 
   IconData? get _genderIcon => switch (user.gender) {
         'female' => Icons.female_rounded,
@@ -47,91 +59,104 @@ class NearbyUserCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
       radius: 20,
       onTap: onTap,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AvatarCircle(
-            name: user.fullName,
-            imageUrl: user.avatarUrl,
-            radius: 29,
-            showRing: false,
-            showOnline: user.isOnline,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              AvatarCircle(
+                name: user.fullName,
+                imageUrl: user.avatarUrl,
+                radius: 29,
+                showRing: false,
+                showOnline: user.isOnline,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Flexible(
-                      child: Text(
-                        user.fullName,
-                        maxLines: 1,
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            user.fullName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                        ),
+                        if (chipLabel != null) ...[
+                          const SizedBox(width: 6),
+                          TagChip(label: chipLabel, icon: _genderIcon),
+                        ],
+                      ],
+                    ),
+                    if (user.bio.isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        user.bio,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.2,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.textSecondary.withOpacity(0.88),
+                          fontSize: 12.5,
+                          height: 1.38,
                         ),
                       ),
-                    ),
-                    if (chipLabel != null) ...[
-                      const SizedBox(width: 6),
-                      TagChip(label: chipLabel, icon: _genderIcon),
                     ],
-                  ],
-                ),
-                if (user.bio.isNotEmpty) ...[
-                  const SizedBox(height: 5),
-                  Text(
-                    user.bio,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary.withOpacity(0.88),
-                      fontSize: 12.5,
-                      height: 1.38,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.location_on_outlined,
-                      size: 13,
-                      color: AppColors.accent.withOpacity(0.85),
-                    ),
-                    const SizedBox(width: 3),
-                    Flexible(
-                      child: Text(
-                        onlineText == null
-                            ? distanceText
-                            : '$distanceText • $onlineText',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: AppColors.textMuted,
-                          fontSize: 11.5,
-                          letterSpacing: 0.1,
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.location_on_outlined,
+                          size: 13,
+                          color: AppColors.accent.withOpacity(0.85),
                         ),
-                      ),
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            onlineText == null
+                                ? distanceText
+                                : '$distanceText • $onlineText',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: AppColors.textMuted,
+                              fontSize: 11.5,
+                              letterSpacing: 0.1,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 10),
+              GradientButton(
+                label: 'Message',
+                onPressed: onMessage,
+                expand: false,
+                height: 38,
+                radius: 12,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                fontSize: 12.5,
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          GradientButton(
-            label: 'Message',
-            onPressed: onMessage,
-            expand: false,
-            height: 38,
-            radius: 12,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            fontSize: 12.5,
+          const SizedBox(height: 10),
+          ConnectionActionBar(
+            status: connectionStatus,
+            busy: connectionBusy,
+            onConnect: onConnect,
+            onAccept: onAccept,
+            onDecline: onDecline,
           ),
         ],
       ),

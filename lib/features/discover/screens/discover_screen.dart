@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../../core/location/location_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../../connections/screens/connection_requests_screen.dart';
+import '../../connections/utils/connection_repository.dart';
 import '../../profile/screens/blocked_users_screen.dart';
 import '../../profile/screens/user_profile_screen.dart';
 import '../utils/discover_preferences.dart';
@@ -26,10 +28,13 @@ class DiscoverScreen extends StatefulWidget {
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
   final _repo = DiscoverRepository();
+  final _connectionRepo = ConnectionRepository();
   List<NearbyUser>? _users;
   bool _loading = true;
   DiscoverPreferences _prefs = const DiscoverPreferences();
   String? _error;
+  Map<String, ConnectionStatus> _connectionStates = const {};
+  Set<String> _connectionBusy = <String>{};
 
   @override
   void initState() {
@@ -116,6 +121,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (mounted) await _load();
   }
 
+  Future<void> _openRequests() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const ConnectionRequestsScreen()),
+    );
+    if (!mounted) return;
+    await _refreshConnectionStatuses();
+  }
+
   Future<void> _openMenu() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -127,8 +140,112 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         onRefresh: () => unawaited(_refreshFromMenu()),
         onPreferencesChanged: _applyPreferences,
         onOpenBlockedUsers: () => unawaited(_openBlockedUsers()),
+        onOpenRequests: () => unawaited(_openRequests()),
       ),
     );
+  }
+
+  Future<Map<String, ConnectionStatus>> _safeLoadStatuses() async {
+    try {
+      return await _connectionRepo.loadStatuses();
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Future<ConnectionStatus> _safeLoadStatus(String userId) async {
+    try {
+      return await _connectionRepo.loadStatus(userId);
+    } catch (_) {
+      return ConnectionStatus.none;
+    }
+  }
+
+  Future<void> _refreshConnectionStatuses() async {
+    final statuses = await _safeLoadStatuses();
+    if (!mounted) return;
+    setState(() => _connectionStates = statuses);
+  }
+
+  void _setConnectionBusy(String userId, bool busy) {
+    if (!mounted) return;
+    setState(() {
+      final next = {..._connectionBusy};
+      if (busy) {
+        next.add(userId);
+      } else {
+        next.remove(userId);
+      }
+      _connectionBusy = next;
+    });
+  }
+
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _connectTo(NearbyUser user) async {
+    if (_connectionBusy.contains(user.id)) return;
+    _setConnectionBusy(user.id, true);
+    try {
+      final result = await _connectionRepo.sendRequest(user.id);
+      if (!mounted) return;
+      if (result.ok) {
+        final status = await _safeLoadStatus(user.id);
+        if (!mounted) return;
+        setState(() {
+          _connectionStates = {..._connectionStates, user.id: status};
+        });
+        if (status == ConnectionStatus.accepted) {
+          _showSnack('You are already connected with ${user.fullName}.');
+        } else if (status == ConnectionStatus.pendingReceived) {
+          _showSnack('${user.fullName} sent you a connection request.');
+        } else {
+          _showSnack('Connection request sent to ${user.fullName}.');
+        }
+      } else {
+        _showSnack(connectionErrorMessage(result));
+      }
+    } catch (_) {
+      if (mounted) {
+        _showSnack('Could not send connection request. Please retry.');
+      }
+    } finally {
+      if (mounted) _setConnectionBusy(user.id, false);
+    }
+  }
+
+  Future<void> _respondTo(NearbyUser user, {required bool accept}) async {
+    if (_connectionBusy.contains(user.id)) return;
+    _setConnectionBusy(user.id, true);
+    try {
+      final result = await _connectionRepo.respond(
+        senderId: user.id,
+        accept: accept,
+      );
+      if (!mounted) return;
+      if (result.ok) {
+        final status = await _safeLoadStatus(user.id);
+        if (!mounted) return;
+        setState(() {
+          _connectionStates = {..._connectionStates, user.id: status};
+        });
+        _showSnack(
+          accept
+              ? 'Connected with ${user.fullName} • Unlimited chat unlocked.'
+              : 'Request from ${user.fullName} declined.',
+        );
+      } else {
+        _showSnack(connectionErrorMessage(result));
+      }
+    } catch (_) {
+      if (mounted) _showSnack('Could not update request. Please retry.');
+    } finally {
+      if (mounted) _setConnectionBusy(user.id, false);
+    }
   }
 
   Future<void> _load() async {
@@ -138,9 +255,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     });
     try {
       await LocationService.syncCurrentLocation();
-      final users = await _repo.load();
+      final results = await Future.wait<dynamic>([
+        _repo.load(),
+        _safeLoadStatuses(),
+      ]);
       if (!mounted) return;
-      setState(() => _users = users);
+      setState(() {
+        _users = results[0] as List<NearbyUser>;
+        _connectionStates = results[1] as Map<String, ConnectionStatus>;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'Could not load nearby people. Pull to retry.');
@@ -159,7 +282,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         ),
       ),
     );
-    if (changed == true && mounted) await _load();
+    if (!mounted) return;
+    if (changed == true) {
+      await _load();
+    } else {
+      await _refreshConnectionStatuses();
+    }
   }
 
   void _onMessage(NearbyUser user) {
@@ -281,9 +409,16 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       itemCount: users.length,
       itemBuilder: (context, index) {
         final user = users[index];
+        final status =
+            _connectionStates[user.id] ?? ConnectionStatus.none;
         return NearbyUserCard(
           user: user,
           distanceMode: _prefs.distanceMode,
+          connectionStatus: status,
+          connectionBusy: _connectionBusy.contains(user.id),
+          onConnect: () => unawaited(_connectTo(user)),
+          onAccept: () => unawaited(_respondTo(user, accept: true)),
+          onDecline: () => unawaited(_respondTo(user, accept: false)),
           onMessage: () => _onMessage(user),
           onTap: () => _openProfile(user),
         );
