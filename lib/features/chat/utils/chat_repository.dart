@@ -66,19 +66,18 @@ class SendMessageResult {
   final int unrepliedStreak;
 
   bool get isReplyGateLocked => error == 'REPLY_GATE_LOCKED';
-  bool get isDailyLimitReached => error == 'DAILY_DM_LIMIT_REACHED';
   bool get isBlocked => error == 'BLOCKED';
 }
 
 /// Chat data access. Writes always go through `public.send_message_guarded`
-/// (server-enforced block, 5/day DM quota and reply-gate).
+/// (server-enforced block and 5-message reply-gate; daily DMs are unlimited).
 class ChatRepository {
   ChatRepository({SupabaseClient? client})
       : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
 
-  static const int replyGateLimit = 4;
+  static const int replyGateLimit = 5;
 
   Future<List<ConversationSummary>> loadInbox() async {
     final me = _client.auth.currentUser;

@@ -6,7 +6,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-release-apk:
@@ -36,9 +36,14 @@ jobs:
             rmdir test 2>/dev/null || true
           fi
 
-      - name: Ensure INTERNET permission for release
+      - name: Ensure Android permissions for release
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
+          for PERM in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION; do
+            if [ -f "$MANIFEST" ] && ! grep -q "android.permission.$PERM" "$MANIFEST"; then
+              sed -i "s|<application|<uses-permission android:name=\"android.permission.$PERM\"/>\n    <application|" "$MANIFEST"
+            fi
+          done
           if [ -f "$MANIFEST" ] && ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
           fi
@@ -55,9 +60,23 @@ jobs:
             --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
             --dart-define=SUPABASE_PUBLISHABLE_KEY="${{ secrets.SUPABASE_PUBLISHABLE_KEY }}"
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: lovehub-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="apk-build-${GITHUB_RUN_NUMBER}"
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          if [ ! -f "$APK" ]; then
+            echo "APK not found at $APK" >&2
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$APK" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "LoveHub APK (build ${GITHUB_RUN_NUMBER})" \
+              --notes "Automated release APK from workflow run ${GITHUB_RUN_NUMBER} (${GITHUB_SHA})." \
+              --prerelease
+          fi

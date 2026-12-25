@@ -8,7 +8,7 @@ import '../utils/chat_repository.dart';
 import '../utils/chat_read_store.dart';
 import '../widgets/message_bubble.dart';
 
-enum _LockReason { replyGate, dailyLimit }
+enum _LockReason { replyGate }
 
 class ChatRoomScreen extends StatefulWidget {
   const ChatRoomScreen({
@@ -194,8 +194,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         await _refresh(silent: true);
       } else if (result.isReplyGateLocked) {
         setState(() => _lock = _LockReason.replyGate);
-      } else if (result.isDailyLimitReached) {
-        setState(() => _lock = _LockReason.dailyLimit);
       } else if (result.isBlocked) {
         setState(() => _sendError = 'You cannot message this user.');
       } else if (result.error == 'SELF_MESSAGE') {
@@ -304,7 +302,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               const SizedBox(height: 8),
               Text(
                 'You can send up to ${ChatRepository.replyGateLimit} messages '
-                'before they reply. New chats: 5 per day.',
+                'before they reply. Once they reply, you can send '
+                '${ChatRepository.replyGateLimit} more.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface.withOpacity(0.7),
@@ -334,13 +333,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final lock = _lock;
 
     if (lock != null) {
-      final title = lock == _LockReason.replyGate
-          ? 'Waiting for a reply'
-          : 'Daily DM limit reached';
-      final message = lock == _LockReason.replyGate
-          ? 'You reached ${ChatRepository.replyGateLimit} unreplied messages. '
-              'You can continue once ${widget.otherUserName} replies.'
-          : 'You used all 5 new DMs for today. Try again tomorrow.';
+      const title = 'Waiting for a reply';
+      final message = 'You reached ${ChatRepository.replyGateLimit} unreplied '
+          'messages. You can continue once ${widget.otherUserName} replies.';
 
       return SafeArea(
         top: false,

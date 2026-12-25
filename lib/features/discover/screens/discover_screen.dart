@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/location/location_service.dart';
 import '../../profile/screens/user_profile_screen.dart';
 import '../utils/discover_repository.dart';
 import '../widgets/nearby_user_card.dart';
@@ -17,7 +18,7 @@ class DiscoverScreen extends StatefulWidget {
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
   final _repo = DiscoverRepository();
-  DiscoverResult? _data;
+  List<NearbyUser>? _users;
   bool _loading = true;
   String? _error;
 
@@ -33,9 +34,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       _error = null;
     });
     try {
-      final data = await _repo.load();
+      await LocationService.syncCurrentLocation();
+      final users = await _repo.load();
       if (!mounted) return;
-      setState(() => _data = data);
+      setState(() => _users = users);
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'Could not load nearby people. Pull to retry.');
@@ -72,39 +74,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final users = _data?.users ?? const <NearbyUser>[];
-    final remaining = _data?.dmRemaining ?? DiscoverRepository.dailyDmLimit;
+    final users = _users ?? const <NearbyUser>[];
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Discover'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: theme.colorScheme.primary.withOpacity(0.4),
-                  ),
-                ),
-                child: Text(
-                  '$remaining/${DiscoverRepository.dailyDmLimit} DM Left Today',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Discover')),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _buildBody(context, users),
@@ -115,11 +88,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   Widget _buildBody(BuildContext context, List<NearbyUser> users) {
     final theme = Theme.of(context);
 
-    if (_loading && _data == null) {
+    if (_loading && _users == null) {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (_error != null && _data == null) {
+    if (_error != null && _users == null) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [

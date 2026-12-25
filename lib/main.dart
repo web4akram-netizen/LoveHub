@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/guards/auth_guard.dart';
+import 'core/location/location_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/screens/email_otp_screen.dart';
 import 'features/auth/screens/welcome_screen.dart';
@@ -111,6 +112,7 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
   void _startHeartbeat() {
     if (!_foreground) return;
     unawaited(_touchLastActive());
+    unawaited(LocationService.syncCurrentLocation());
     _heartbeat ??= Timer.periodic(
       const Duration(minutes: 2),
       (_) => unawaited(_touchLastActive()),
