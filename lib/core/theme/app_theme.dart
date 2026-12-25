@@ -366,7 +366,6 @@ abstract final class AppTheme {
       dividerTheme: const DividerThemeData(
         color: AppColors.borderSoft,
         thickness: 1,
-        height: 1,
         space: 1,
       ),
       dialogTheme: DialogThemeData(
