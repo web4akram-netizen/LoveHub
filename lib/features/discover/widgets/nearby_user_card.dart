@@ -4,6 +4,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
 import '../../connections/utils/connection_repository.dart';
 import '../../connections/widgets/connection_action_bar.dart';
+import '../../profile/utils/profile_details.dart';
+import '../../profile/widgets/profile_details_view.dart';
 import '../utils/discover_preferences.dart';
 import '../utils/discover_repository.dart';
 
@@ -45,6 +47,22 @@ class NearbyUserCard extends StatelessWidget {
     return label.isEmpty ? null : label;
   }
 
+  void _openFullProfile(BuildContext context) {
+    ProfileDetailsSheet.show(
+      context,
+      name: user.fullName,
+      avatarUrl: user.avatarUrl,
+      bio: user.bio,
+      details: user.details,
+      ageLabel: user.age?.toString(),
+      genderLabel: user.genderLabel,
+      distanceLabel: user.distanceLabelFor(
+        approximate: distanceMode == DiscoverDistanceMode.nearby,
+      ),
+      isOnline: user.isOnline,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -52,6 +70,23 @@ class NearbyUserCard extends StatelessWidget {
     final onlineText = user.isOnline ? 'Online' : null;
     final distanceText = user.distanceLabelFor(
       approximate: distanceMode == DiscoverDistanceMode.nearby,
+    );
+    final summaryBadges = <Widget>[];
+    void addBadge(IconData icon, String? value) {
+      if (summaryBadges.length >= 4) return;
+      final text = value?.trim() ?? '';
+      if (text.isEmpty) return;
+      final short = text.length > 24 ? '${text.substring(0, 23)}…' : text;
+      summaryBadges.add(_SummaryBadge(icon: icon, label: short));
+    }
+
+    addBadge(Icons.height_rounded, formatHeightCm(user.heightCm));
+    addBadge(Icons.smoke_free_rounded, user.details.smokingLabel);
+    addBadge(Icons.local_bar_outlined, user.details.drinkingLabel);
+    addBadge(Icons.work_outline_rounded, user.details.jobTitle);
+    addBadge(
+      Icons.location_city_rounded,
+      user.currentCity ?? user.hometown,
     );
 
     return GlassCard(
@@ -150,13 +185,80 @@ class NearbyUserCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          if (summaryBadges.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: summaryBadges,
+            ),
+          ],
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => _openFullProfile(context),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.primaryLight,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
+                minimumSize: const Size(0, 30),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              icon: const Icon(Icons.badge_outlined, size: 15),
+              label: const Text('View full profile'),
+            ),
+          ),
+          const SizedBox(height: 2),
           ConnectionActionBar(
             status: connectionStatus,
             busy: connectionBusy,
             onConnect: onConnect,
             onAccept: onAccept,
             onDecline: onDecline,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryBadge extends StatelessWidget {
+  const _SummaryBadge({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh.withOpacity(0.85),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: AppColors.accent),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              height: 1.15,
+            ),
           ),
         ],
       ),

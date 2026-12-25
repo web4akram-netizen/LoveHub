@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../profile/utils/profile_details.dart';
+
 class NearbyUser {
   const NearbyUser({
     required this.id,
@@ -11,6 +13,7 @@ class NearbyUser {
     required this.distanceKm,
     this.gender = '',
     this.birthDate,
+    this.details = const ProfileDetails(),
   });
 
   final String id;
@@ -22,6 +25,18 @@ class NearbyUser {
   final double? distanceKm;
   final String gender;
   final DateTime? birthDate;
+  final ProfileDetails details;
+
+  int? get heightCm => details.heightCm;
+  int? get weightKg => details.weightKg;
+  String? get smokingHabit => details.smokingHabit;
+  String? get drinkingHabit => details.drinkingHabit;
+  List<String> get hobbies => details.hobbies;
+  String? get jobTitle => details.jobTitle;
+  String? get company => details.company;
+  String? get incomeRange => details.incomeRange;
+  String? get hometown => details.hometown;
+  String? get currentCity => details.currentCity;
 
   /// Age computed from the public `birth_date` (null when unknown).
   int? get age {
@@ -97,6 +112,7 @@ class DiscoverRepository {
           distanceKm: (row['distance_km'] as num?)?.toDouble(),
           gender: (row['gender'] as String?) ?? '',
           birthDate: DateTime.tryParse((row['birth_date'] as String?) ?? ''),
+          details: ProfileDetails.fromMap(row),
         ),
     ];
 

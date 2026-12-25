@@ -34,11 +34,34 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
   static const _supportEmail = 'support@lovehub.app';
 
   late DiscoverPreferences _prefs = widget.initialPreferences;
-  late double _draftRadius = _prefs.radiusKm;
-  late DiscoverGenderFilter _draftGender = _prefs.gender;
-  late bool _draftOnlineOnly = _prefs.onlineOnly;
+  late double _draftRadius;
+  late DiscoverGenderFilter _draftGender;
+  late bool _draftOnlineOnly;
+  String? _draftSmoking;
+  String? _draftDrinking;
+  int? _draftMinHeightCm;
+  late final TextEditingController _draftHometownController;
   _MenuView _view = _MenuView.main;
   bool _emailCopied = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _draftRadius = _prefs.radiusKm;
+    _draftGender = _prefs.gender;
+    _draftOnlineOnly = _prefs.onlineOnly;
+    _draftSmoking = _prefs.smokingHabit;
+    _draftDrinking = _prefs.drinkingHabit;
+    _draftMinHeightCm = _prefs.minHeightCm;
+    _draftHometownController =
+        TextEditingController(text: _prefs.hometownQuery);
+  }
+
+  @override
+  void dispose() {
+    _draftHometownController.dispose();
+    super.dispose();
+  }
 
   void _updatePrefs(DiscoverPreferences next) {
     setState(() => _prefs = next);
@@ -50,6 +73,10 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
       _draftRadius = _prefs.radiusKm;
       _draftGender = _prefs.gender;
       _draftOnlineOnly = _prefs.onlineOnly;
+      _draftSmoking = _prefs.smokingHabit;
+      _draftDrinking = _prefs.drinkingHabit;
+      _draftMinHeightCm = _prefs.minHeightCm;
+      _draftHometownController.text = _prefs.hometownQuery;
       _view = _MenuView.filters;
     });
   }
@@ -59,6 +86,10 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
       radiusKm: _draftRadius,
       gender: _draftGender,
       onlineOnly: _draftOnlineOnly,
+      smokingHabit: _draftSmoking,
+      drinkingHabit: _draftDrinking,
+      minHeightCm: _draftMinHeightCm,
+      hometownQuery: _draftHometownController.text.trim(),
     );
     setState(() {
       _prefs = next;
@@ -73,6 +104,10 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
       _draftRadius = 50;
       _draftGender = DiscoverGenderFilter.all;
       _draftOnlineOnly = false;
+      _draftSmoking = null;
+      _draftDrinking = null;
+      _draftMinHeightCm = null;
+      _draftHometownController.clear();
     });
   }
 
@@ -525,10 +560,183 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
           ),
         ),
         const SizedBox(height: 12),
+        _Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.spa_outlined,
+                    size: 19,
+                    color: AppColors.accent,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Lifestyle',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Smoking',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 7),
+              Wrap(
+                spacing: 7,
+                runSpacing: 7,
+                children: [
+                  _FilterPill(
+                    label: 'Any',
+                    selected: _draftSmoking == null,
+                    onTap: () => setState(() => _draftSmoking = null),
+                  ),
+                  for (final option in const {
+                    'never': 'Never',
+                    'sometimes': 'Sometimes',
+                    'regularly': 'Regularly',
+                  }.entries)
+                    _FilterPill(
+                      label: option.value,
+                      selected: _draftSmoking == option.key,
+                      onTap: () =>
+                          setState(() => _draftSmoking = option.key),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Drinking',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 7),
+              Wrap(
+                spacing: 7,
+                runSpacing: 7,
+                children: [
+                  _FilterPill(
+                    label: 'Any',
+                    selected: _draftDrinking == null,
+                    onTap: () => setState(() => _draftDrinking = null),
+                  ),
+                  for (final option in const {
+                    'never': 'Never',
+                    'socially': 'Socially',
+                    'regularly': 'Regularly',
+                  }.entries)
+                    _FilterPill(
+                      label: option.value,
+                      selected: _draftDrinking == option.key,
+                      onTap: () =>
+                          setState(() => _draftDrinking = option.key),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        _Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.height_rounded,
+                    size: 19,
+                    color: AppColors.accent,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Height & Hometown',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Minimum height',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 7),
+              Wrap(
+                spacing: 7,
+                runSpacing: 7,
+                children: [
+                  _FilterPill(
+                    label: 'Any',
+                    selected: _draftMinHeightCm == null,
+                    onTap: () => setState(() => _draftMinHeightCm = null),
+                  ),
+                  for (final height in const [150, 160, 170, 180])
+                    _FilterPill(
+                      label: '$height+ cm',
+                      selected: _draftMinHeightCm == height,
+                      onTap: () =>
+                          setState(() => _draftMinHeightCm = height),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Hometown contains',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 7),
+              TextField(
+                controller: _draftHometownController,
+                textCapitalization: TextCapitalization.words,
+                style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5),
+                decoration: const InputDecoration(
+                  hintText: 'e.g., Pune',
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Profiles that keep a detail private appear only when its filter is set to Any.',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: AppColors.textMuted,
+                  fontSize: 11,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
         const InfoTile(
           icon: Icons.lock_outline_rounded,
           text:
-              'Filtering happens on your device. Blocked users and hidden distances remain protected by LoveHub.',
+              'Filtering happens on your device. Blocked users, hidden income/weight and hidden distances remain protected by LoveHub.',
         ),
         const SizedBox(height: 16),
         Row(
@@ -950,6 +1158,56 @@ class _GenderChoice extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          gradient: selected ? AppGradients.primarySoft : null,
+          color: selected ? null : AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(
+            color: selected ? Colors.transparent : AppColors.border,
+          ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: AppColors.primary.withOpacity(0.28),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ]
+              : const [],
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? Colors.white : AppColors.textSecondary,
+            fontSize: 11.5,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            height: 1.15,
+          ),
         ),
       ),
     );

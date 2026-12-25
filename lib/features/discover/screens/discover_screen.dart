@@ -64,12 +64,20 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         onlineOnly: false,
         gender: DiscoverGenderFilter.all,
         radiusKm: 50,
+        smokingHabit: null,
+        drinkingHabit: null,
+        minHeightCm: null,
+        hometownQuery: '',
       ),
     );
   }
 
   List<NearbyUser> _filterUsers(List<NearbyUser> all) {
     final radius = _prefs.radiusKm;
+    final smoking = _prefs.smokingHabit;
+    final drinking = _prefs.drinkingHabit;
+    final minHeight = _prefs.minHeightCm;
+    final hometownQuery = _prefs.hometownQuery.trim().toLowerCase();
     return all.where((user) {
       if (_prefs.onlineOnly && !user.isOnline) return false;
       if (_prefs.gender == DiscoverGenderFilter.men && user.gender != 'male') {
@@ -84,6 +92,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       if (!user.hideApproximateDistance && radius < 50) {
         final km = user.distanceKm;
         if (km != null && km > radius) return false;
+      }
+      // Optional lightweight detail filters (profiles without shared details
+      // are only excluded when a specific detail filter is active).
+      if (smoking != null && user.smokingHabit != smoking) return false;
+      if (drinking != null && user.drinkingHabit != drinking) return false;
+      if (minHeight != null) {
+        final height = user.heightCm;
+        if (height == null || height < minHeight) return false;
+      }
+      if (hometownQuery.isNotEmpty) {
+        final hometown = user.hometown?.toLowerCase() ?? '';
+        if (!hometown.contains(hometownQuery)) return false;
       }
       return true;
     }).toList();
@@ -376,7 +396,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (users.isEmpty) {
       final hasNarrowFilters = _prefs.onlineOnly ||
           _prefs.gender != DiscoverGenderFilter.all ||
-          _prefs.radiusKm < 50;
+          _prefs.radiusKm < 50 ||
+          _prefs.hasDetailFilters;
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
@@ -384,7 +405,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           EmptyState(
             icon: _prefs.onlineOnly &&
                     _prefs.gender == DiscoverGenderFilter.all &&
-                    _prefs.radiusKm >= 50
+                    _prefs.radiusKm >= 50 &&
+                    !_prefs.hasDetailFilters
                 ? Icons.dark_mode_outlined
                 : Icons.explore_outlined,
             title: noUsersAtAll

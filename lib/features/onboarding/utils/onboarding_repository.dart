@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../profile/utils/profile_details.dart';
+
 /// Storage bucket expected to exist in Supabase (public read, owner write).
 /// Docs: create bucket `avatars` with RLS policies for `{auth.uid()}/...` paths.
 class OnboardingRepository {
@@ -42,31 +44,73 @@ class OnboardingRepository {
     required String gender,
     required String bio,
     required String avatarUrl,
+    ProfileDetails? details,
   }) async {
-    final payload = <String, dynamic>{
+    final basePayload = <String, dynamic>{
       'full_name': fullName.trim(),
       'birth_date': _formatDate(birthDate),
       'gender': gender,
       'bio': bio.trim(),
       'avatar_url': avatarUrl,
     };
+    final fullPayload = <String, dynamic>{
+      ...basePayload,
+      if (details != null) ...details.toUpdateMap(),
+    };
 
-    final updated = await _client
-        .from('users')
-        .update(payload)
-        .eq('id', userId)
-        .select('id')
-        .maybeSingle();
+    var fallbackUsed = false;
+    try {
+      final updated = await _client
+          .from('users')
+          .update(fullPayload)
+          .eq('id', userId)
+          .select('id')
+          .maybeSingle();
+      if (updated != null) return;
+    } on PostgrestException catch (error) {
+      if (details == null || !_isMissingExtendedColumnError(error)) rethrow;
+      fallbackUsed = true;
+      final updated = await _client
+          .from('users')
+          .update(basePayload)
+          .eq('id', userId)
+          .select('id')
+          .maybeSingle();
+      if (updated != null) return;
+    }
 
-    if (updated != null) return;
+    if (!fallbackUsed) {
+      try {
+        await _client.from('users').insert({
+          'id': userId,
+          'email': email,
+          'is_email_verified': true,
+          ...fullPayload,
+        });
+        return;
+      } on PostgrestException catch (error) {
+        if (details == null || !_isMissingExtendedColumnError(error)) {
+          rethrow;
+        }
+      }
+    }
 
-    // Fallback if the row was not created during email verification.
+    // Fallback if the row was not created during email verification, or if
+    // migration 009 has not been applied yet.
     await _client.from('users').insert({
       'id': userId,
       'email': email,
       'is_email_verified': true,
-      ...payload,
+      ...basePayload,
     });
+  }
+
+  static bool _isMissingExtendedColumnError(PostgrestException error) {
+    final code = error.code ?? '';
+    if (code == 'PGRST204' || code == '42703') return true;
+    final message = error.message.toLowerCase();
+    return message.contains('schema cache') ||
+        (message.contains('column') && message.contains('does not exist'));
   }
 
   static String _formatDate(DateTime date) {

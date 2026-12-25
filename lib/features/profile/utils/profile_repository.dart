@@ -2,6 +2,10 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'profile_details.dart';
+
+export 'profile_details.dart';
+
 class UserProfile {
   const UserProfile({
     required this.id,
@@ -17,6 +21,7 @@ class UserProfile {
     required this.hideApproximateDistance,
     required this.isEmailVerified,
     required this.isOnline,
+    this.details = const ProfileDetails(),
   });
 
   final String id;
@@ -34,6 +39,22 @@ class UserProfile {
 
   /// Computed server-side (respects `show_online_status`).
   final bool isOnline;
+
+  /// Extended partner-selection details (privacy-masked by RPCs when public).
+  final ProfileDetails details;
+
+  int? get heightCm => details.heightCm;
+  int? get weightKg => details.weightKg;
+  String? get smokingHabit => details.smokingHabit;
+  String? get drinkingHabit => details.drinkingHabit;
+  List<String> get hobbies => details.hobbies;
+  String? get jobTitle => details.jobTitle;
+  String? get company => details.company;
+  String? get incomeRange => details.incomeRange;
+  String? get hometown => details.hometown;
+  String? get currentCity => details.currentCity;
+  bool get hideIncome => details.hideIncome;
+  bool get hideExactWeight => details.hideExactWeight;
 
   int? get age {
     final dob = birthDate;
@@ -59,6 +80,7 @@ class UserProfile {
   UserProfile copyWith({
     bool? showOnlineStatus,
     bool? hideApproximateDistance,
+    ProfileDetails? details,
   }) {
     return UserProfile(
       id: id,
@@ -75,6 +97,7 @@ class UserProfile {
           hideApproximateDistance ?? this.hideApproximateDistance,
       isEmailVerified: isEmailVerified,
       isOnline: isOnline,
+      details: details ?? this.details,
     );
   }
 }
@@ -127,15 +150,31 @@ class ProfileRepository {
     required String? gender,
     required DateTime? birthDate,
     String? avatarUrl,
+    ProfileDetails? details,
   }) async {
-    final payload = <String, dynamic>{
+    final basePayload = <String, dynamic>{
       'full_name': fullName.trim(),
       'bio': bio.trim(),
       if (gender != null) 'gender': gender,
       if (birthDate != null) 'birth_date': _formatDate(birthDate),
       if (avatarUrl != null) 'avatar_url': avatarUrl,
     };
-    await _client.from('users').update(payload).eq('id', userId);
+    if (details == null) {
+      await _client.from('users').update(basePayload).eq('id', userId);
+      return;
+    }
+    final payload = <String, dynamic>{
+      ...basePayload,
+      ...details.toUpdateMap(),
+    };
+    try {
+      await _client.from('users').update(payload).eq('id', userId);
+    } on PostgrestException catch (error) {
+      // Graceful fallback if migration 009 has not been applied yet:
+      // save the core profile fields instead of failing the whole save.
+      if (!isMissingExtendedColumnError(error)) rethrow;
+      await _client.from('users').update(basePayload).eq('id', userId);
+    }
   }
 
   Future<String> uploadAvatar({
@@ -196,14 +235,31 @@ class ProfileRepository {
     required String userId,
     bool? showOnlineStatus,
     bool? hideApproximateDistance,
+    bool? hideIncome,
+    bool? hideExactWeight,
   }) async {
-    final payload = <String, dynamic>{
+    final basePayload = <String, dynamic>{
       if (showOnlineStatus != null) 'show_online_status': showOnlineStatus,
       if (hideApproximateDistance != null)
         'hide_approximate_distance': hideApproximateDistance,
     };
-    if (payload.isEmpty) return;
-    await _client.from('users').update(payload).eq('id', userId);
+    final extendedPayload = <String, dynamic>{
+      if (hideIncome != null) 'hide_income': hideIncome,
+      if (hideExactWeight != null) 'hide_exact_weight': hideExactWeight,
+    };
+    if (basePayload.isEmpty && extendedPayload.isEmpty) return;
+    final payload = <String, dynamic>{...basePayload, ...extendedPayload};
+    try {
+      await _client.from('users').update(payload).eq('id', userId);
+    } on PostgrestException catch (error) {
+      if (extendedPayload.isEmpty ||
+          basePayload.isEmpty ||
+          !isMissingExtendedColumnError(error)) {
+        rethrow;
+      }
+      // Graceful fallback before migration 009: keep core privacy settings.
+      await _client.from('users').update(basePayload).eq('id', userId);
+    }
   }
 
   Future<List<BlockedUser>> loadBlockedUsers() async {
@@ -303,7 +359,18 @@ class ProfileRepository {
           (row['hide_approximate_distance'] as bool?) ?? false,
       isEmailVerified: (row['is_email_verified'] as bool?) ?? false,
       isOnline: row['is_online'] == true,
+      details: ProfileDetails.fromMap(row),
     );
+  }
+
+  /// Detects PostgREST/Postgres errors caused by the extended columns not
+  /// existing yet (before migration 009 is applied).
+  static bool isMissingExtendedColumnError(PostgrestException error) {
+    final code = error.code ?? '';
+    if (code == 'PGRST204' || code == '42703') return true;
+    final message = error.message.toLowerCase();
+    return message.contains('schema cache') ||
+        (message.contains('column') && message.contains('does not exist'));
   }
 
   static DateTime? _parseDate(Object? value) {

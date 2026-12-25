@@ -195,6 +195,8 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
   Future<void> _updateSetting({
     bool? showOnlineStatus,
     bool? hideApproximateDistance,
+    bool? hideIncome,
+    bool? hideExactWeight,
   }) async {
     final profile = _profile;
     if (profile == null || _updatingSetting) return;
@@ -205,6 +207,10 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
       _profile = profile.copyWith(
         showOnlineStatus: showOnlineStatus,
         hideApproximateDistance: hideApproximateDistance,
+        details: profile.details.copyWith(
+          hideIncome: hideIncome,
+          hideExactWeight: hideExactWeight,
+        ),
       );
     });
 
@@ -213,6 +219,8 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
         userId: profile.id,
         showOnlineStatus: showOnlineStatus,
         hideApproximateDistance: hideApproximateDistance,
+        hideIncome: hideIncome,
+        hideExactWeight: hideExactWeight,
       );
     } catch (_) {
       if (!mounted) return;
@@ -519,6 +527,26 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
                     ? null
                     : (value) =>
                         _updateSetting(hideApproximateDistance: value),
+              ),
+              const _MenuDivider(),
+              _SettingSwitchRow(
+                icon: Icons.payments_outlined,
+                title: 'Hide income range',
+                subtitle: 'Keep income hidden from public profile & Discover',
+                value: profile.hideIncome,
+                onChanged: _updatingSetting
+                    ? null
+                    : (value) => _updateSetting(hideIncome: value),
+              ),
+              const _MenuDivider(),
+              _SettingSwitchRow(
+                icon: Icons.monitor_weight_outlined,
+                title: 'Hide exact weight',
+                subtitle: 'Show weight as hidden to other people',
+                value: profile.hideExactWeight,
+                onChanged: _updatingSetting
+                    ? null
+                    : (value) => _updateSetting(hideExactWeight: value),
               ),
               const _MenuDivider(),
               _SettingsTile(

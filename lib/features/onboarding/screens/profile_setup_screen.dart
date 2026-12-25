@@ -7,6 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/guards/auth_guard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../../profile/utils/profile_details.dart';
+import '../../profile/widgets/profile_details_editor.dart';
 import '../utils/onboarding_repository.dart';
 import '../widgets/avatar_picker.dart';
 
@@ -32,6 +34,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
 
   DateTime? _birthDate;
   String? _gender;
+  ProfileDetails _details = const ProfileDetails();
   Uint8List? _photoBytes;
   String? _photoExtension;
   bool _saving = false;
@@ -146,6 +149,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         gender: _gender!,
         bio: _bioController.text,
         avatarUrl: avatarUrl,
+        details: _details,
       );
 
       if (!mounted) return;
@@ -513,6 +517,12 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                   ),
                                 ],
                               ),
+                            ),
+                            const SizedBox(height: 12),
+                            ProfileDetailsEditor(
+                              initialDetails: _details,
+                              enabled: !_saving,
+                              onChanged: (details) => _details = details,
                             ),
                             if (_error != null) ...[
                               const SizedBox(height: 12),

@@ -7,6 +7,7 @@ import '../../../core/widgets/lovehub_widgets.dart';
 import '../../connections/utils/connection_repository.dart';
 import '../../connections/widgets/connection_action_bar.dart';
 import '../utils/profile_repository.dart';
+import '../widgets/profile_details_view.dart';
 
 class UserProfileScreen extends StatefulWidget {
   const UserProfileScreen({
@@ -531,6 +532,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 height: 1.5,
               ),
             ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        const SectionLabel('Partner Details'),
+        GlassCard(
+          padding: const EdgeInsets.all(16),
+          radius: 20,
+          child: ProfileDetailsSection(
+            details: profile?.details ?? const ProfileDetails(),
           ),
         ),
         const SizedBox(height: 18),

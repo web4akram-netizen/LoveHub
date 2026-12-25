@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
 import '../utils/profile_repository.dart';
+import '../widgets/profile_details_editor.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key, required this.profile});
@@ -33,6 +34,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late DateTime? _birthDate;
   late String? _gender;
   late String _avatarUrl;
+  late ProfileDetails _details;
   Uint8List? _photoBytes;
   String? _photoExtension;
   bool _saving = false;
@@ -52,6 +54,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _birthDate = profile.birthDate;
     _gender = profile.gender.isEmpty ? null : profile.gender;
     _avatarUrl = profile.avatarUrl;
+    _details = profile.details;
   }
 
   @override
@@ -150,6 +153,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         gender: _gender,
         birthDate: _birthDate,
         avatarUrl: avatarUrl,
+        details: _details,
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -553,6 +557,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                               ),
                             ],
                           ),
+                        ),
+                        const SizedBox(height: 12),
+                        ProfileDetailsEditor(
+                          initialDetails: _details,
+                          enabled: !_saving,
+                          onChanged: (details) => _details = details,
                         ),
                         if (_error != null) ...[
                           const SizedBox(height: 12),
