@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
 import '../utils/chat_repository.dart';
+import '../widgets/chat_skeletons.dart';
 import '../widgets/conversation_tile.dart';
 import 'chat_room_screen.dart';
 
@@ -98,7 +99,7 @@ class _ChatsOverviewScreenState extends State<ChatsOverviewScreen> {
     List<ConversationSummary> conversations,
   ) {
     if (_loading && _conversations == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const ChatListSkeleton();
     }
 
     if (_error != null && _conversations == null) {

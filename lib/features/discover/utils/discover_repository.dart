@@ -45,13 +45,25 @@ class NearbyUser {
 
   /// Hidden as "Nearby" per `hide_approximate_distance` privacy rule;
   /// otherwise the server-computed distance in km (1 decimal place).
-  String get distanceLabel {
+  ///
+  /// When [approximate] is true the exact number is replaced with a nearby
+  /// range bucket, still respecting the privacy rule.
+  String distanceLabelFor({bool approximate = false}) {
     if (hideApproximateDistance) return 'Nearby';
     final km = distanceKm;
-    if (km == null) return 'Distance unavailable';
+    if (km == null) return approximate ? 'Nearby' : 'Distance unavailable';
+    if (approximate) {
+      if (km < 1) return 'Under 1 km • Nearby';
+      if (km < 5) return 'Within 5 km • Nearby';
+      if (km < 15) return 'Within 15 km • Nearby';
+      if (km < 30) return 'Within 30 km • Nearby';
+      return '30+ km • Nearby';
+    }
     if (km < 0.1) return '<0.1 km away';
     return '${km.toStringAsFixed(1)} km away';
   }
+
+  String get distanceLabel => distanceLabelFor();
 }
 
 class DiscoverRepository {

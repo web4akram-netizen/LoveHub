@@ -5,6 +5,7 @@ import '../../../core/widgets/lovehub_widgets.dart';
 import '../../profile/utils/profile_repository.dart';
 import '../utils/feed_repository.dart';
 import '../widgets/compose_post_sheet.dart';
+import '../widgets/feed_skeleton.dart';
 import '../widgets/post_card.dart';
 
 /// Called when the user wants to open a DM from a post.
@@ -189,7 +190,7 @@ class _FeedScreenState extends State<FeedScreen> {
 
   Widget _buildBody(BuildContext context, List<FeedPost> posts) {
     if (_loading && _posts == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const FeedSkeletonList();
     }
 
     if (_error != null && _posts == null) {

@@ -112,7 +112,7 @@ class _AuthGuardState extends State<AuthGuard> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: const [
-                    GlowHeartMark(size: 64),
+                    GlowHeartMark(size: 104),
                     SizedBox(height: 20),
                     SizedBox(
                       width: 24,

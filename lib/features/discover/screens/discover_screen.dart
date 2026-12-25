@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/location/location_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../../profile/screens/blocked_users_screen.dart';
 import '../../profile/screens/user_profile_screen.dart';
+import '../utils/discover_preferences.dart';
 import '../utils/discover_repository.dart';
+import '../widgets/discover_menu_sheet.dart';
+import '../widgets/discover_skeleton.dart';
 import '../widgets/nearby_user_card.dart';
 
 class DiscoverScreen extends StatefulWidget {
@@ -22,13 +28,107 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   final _repo = DiscoverRepository();
   List<NearbyUser>? _users;
   bool _loading = true;
-  bool _onlineOnly = false;
+  DiscoverPreferences _prefs = const DiscoverPreferences();
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    _loadPreferences();
     _load();
+  }
+
+  Future<void> _loadPreferences() async {
+    try {
+      final prefs = await DiscoverPreferences.load();
+      if (!mounted) return;
+      setState(() => _prefs = prefs);
+    } catch (_) {
+      // Defaults remain usable if local storage is unavailable.
+    }
+  }
+
+  void _applyPreferences(DiscoverPreferences next) {
+    setState(() => _prefs = next);
+    unawaited(next.save());
+  }
+
+  void _clearDiscoveryFilters() {
+    _applyPreferences(
+      _prefs.copyWith(
+        onlineOnly: false,
+        gender: DiscoverGenderFilter.all,
+        radiusKm: 50,
+      ),
+    );
+  }
+
+  List<NearbyUser> _filterUsers(List<NearbyUser> all) {
+    final radius = _prefs.radiusKm;
+    return all.where((user) {
+      if (_prefs.onlineOnly && !user.isOnline) return false;
+      if (_prefs.gender == DiscoverGenderFilter.men && user.gender != 'male') {
+        return false;
+      }
+      if (_prefs.gender == DiscoverGenderFilter.women &&
+          user.gender != 'female') {
+        return false;
+      }
+      // Respect distance privacy: hidden-distance profiles are never
+      // radius-filtered client-side.
+      if (!user.hideApproximateDistance && radius < 50) {
+        final km = user.distanceKm;
+        if (km != null && km > radius) return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  Future<void> _refreshFromMenu() async {
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Updating live location & nearby people…'),
+          ),
+        );
+    }
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            _error == null
+                ? 'Location & nearby people refreshed.'
+                : 'Could not refresh nearby people. Pull to retry.',
+          ),
+        ),
+      );
+  }
+
+  Future<void> _openBlockedUsers() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const BlockedUsersScreen()),
+    );
+    if (mounted) await _load();
+  }
+
+  Future<void> _openMenu() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withOpacity(0.58),
+      builder: (_) => DiscoverMenuSheet(
+        initialPreferences: _prefs,
+        onRefresh: () => unawaited(_refreshFromMenu()),
+        onPreferencesChanged: _applyPreferences,
+        onOpenBlockedUsers: () => unawaited(_openBlockedUsers()),
+      ),
+    );
   }
 
   Future<void> _load() async {
@@ -78,9 +178,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   @override
   Widget build(BuildContext context) {
     final allUsers = _users ?? const <NearbyUser>[];
-    final users = _onlineOnly
-        ? allUsers.where((u) => u.isOnline).toList()
-        : allUsers;
+    final users = _filterUsers(allUsers);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -95,16 +193,16 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 actions: [
                   HeaderIconButton(
                     icon: Icons.tune_rounded,
-                    onTap: _load,
-                    tooltip: 'Refresh nearby people',
+                    onTap: _openMenu,
+                    tooltip: 'Discover menu',
                   ),
                 ],
               ),
               _DiscoverTabs(
-                onlineOnly: _onlineOnly,
+                onlineOnly: _prefs.onlineOnly,
                 onChanged: (value) {
-                  if (_onlineOnly == value) return;
-                  setState(() => _onlineOnly = value);
+                  if (_prefs.onlineOnly == value) return;
+                  _applyPreferences(_prefs.copyWith(onlineOnly: value));
                 },
               ),
               Expanded(
@@ -127,10 +225,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     List<NearbyUser> users,
     bool noUsersAtAll,
   ) {
-    final theme = Theme.of(context);
-
     if (_loading && _users == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const DiscoverSkeletonList();
     }
 
     if (_error != null && _users == null) {
@@ -150,24 +246,30 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
 
     if (users.isEmpty) {
+      final hasNarrowFilters = _prefs.onlineOnly ||
+          _prefs.gender != DiscoverGenderFilter.all ||
+          _prefs.radiusKm < 50;
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           const SizedBox(height: 80),
           EmptyState(
-            icon: _onlineOnly
+            icon: _prefs.onlineOnly &&
+                    _prefs.gender == DiscoverGenderFilter.all &&
+                    _prefs.radiusKm >= 50
                 ? Icons.dark_mode_outlined
                 : Icons.explore_outlined,
             title: noUsersAtAll
                 ? 'No nearby users yet'
-                : 'No one is online right now',
+                : 'No one matches your filters',
             message: noUsersAtAll
                 ? 'New people will appear here as they join LoveHub.'
-                : 'Try switching to All Nearby to see everyone.',
-            actionLabel: _onlineOnly ? 'Show All Nearby' : null,
-            onAction: _onlineOnly
-                ? () => setState(() => _onlineOnly = false)
-                : null,
+                : 'Try widening your radius or clearing filters to see everyone.',
+            actionLabel:
+                noUsersAtAll || !hasNarrowFilters ? null : 'Clear Filters',
+            onAction: noUsersAtAll || !hasNarrowFilters
+                ? null
+                : _clearDiscoveryFilters,
           ),
         ],
       );
@@ -181,6 +283,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         final user = users[index];
         return NearbyUserCard(
           user: user,
+          distanceMode: _prefs.distanceMode,
           onMessage: () => _onMessage(user),
           onTap: () => _openProfile(user),
         );

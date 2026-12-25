@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../../../core/widgets/skeleton.dart';
 import '../utils/feed_repository.dart';
 
 class PostCard extends StatefulWidget {
@@ -120,13 +121,11 @@ class _PostCardState extends State<PostCard> {
                   ),
                   loadingBuilder: (context, child, progress) {
                     if (progress == null) return child;
-                    return Container(
-                      color: AppColors.surfaceHigh,
-                      alignment: Alignment.center,
-                      child: const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                    return const SkeletonLoader(
+                      child: SkeletonBox(
+                        width: double.infinity,
+                        height: null,
+                        radius: 0,
                       ),
                     );
                   },

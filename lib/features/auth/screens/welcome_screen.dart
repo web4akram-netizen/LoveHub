@@ -34,7 +34,7 @@ class WelcomeScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const SizedBox(height: 8),
-                      const Center(child: GlowHeartMark(size: 76)),
+                      const Center(child: GlowHeartMark(size: 104)),
                       const SizedBox(height: 18),
                       Text(
                         'LoveHub',

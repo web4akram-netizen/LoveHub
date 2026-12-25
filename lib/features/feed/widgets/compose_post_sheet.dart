@@ -99,7 +99,7 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
           children: [
             Row(
               children: [
-                const GlowHeartMark(size: 26),
+                const GlowHeartMark(size: 32),
                 const SizedBox(width: 8),
                 Text(
                   'Create post',

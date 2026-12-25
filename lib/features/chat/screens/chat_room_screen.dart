@@ -8,6 +8,7 @@ import '../../../core/widgets/lovehub_widgets.dart';
 import '../../profile/screens/user_profile_screen.dart';
 import '../utils/chat_repository.dart';
 import '../utils/chat_read_store.dart';
+import '../widgets/chat_skeletons.dart';
 import '../widgets/message_bubble.dart';
 
 enum _LockReason { replyGate }
@@ -306,7 +307,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   Widget _buildMessages(ThemeData theme) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const ChatMessagesSkeleton();
     }
 
     if (_loadError != null && _messages.isEmpty) {

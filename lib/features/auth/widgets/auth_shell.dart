@@ -48,13 +48,20 @@ class AuthShell extends StatelessWidget {
                       ),
                     ),
                     barTitle == null
-                        ? const GlowHeartMark(size: 26)
-                        : Text(
-                            barTitle!,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
+                        ? const GlowHeartMark(size: 34)
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const GlowHeartMark(size: 28),
+                              const SizedBox(width: 8),
+                              Text(
+                                barTitle!,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
                           ),
                   ],
                 ),
@@ -69,7 +76,7 @@ class AuthShell extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Center(
-                            child: hero ?? const GlowHeartMark(size: 64),
+                            child: hero ?? const GlowHeartMark(size: 88),
                           ),
                           const SizedBox(height: 22),
                           Text(

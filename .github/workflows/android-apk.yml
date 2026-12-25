@@ -36,6 +36,16 @@ jobs:
             rmdir test 2>/dev/null || true
           fi
 
+      - name: Apply LoveHub launcher icons and app name
+        run: |
+          RES="android/app/src/main/res"
+          mkdir -p "$RES"
+          cp -R assets/branding/android/. "$RES/"
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            sed -i 's/android:label="[^"]*"/android:label="LoveHub"/' "$MANIFEST"
+          fi
+
       - name: Ensure Android permissions for release
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"

@@ -208,7 +208,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen>
                         ),
                       ),
                     ),
-                    const GlowHeartMark(size: 25),
+                    const GlowHeartMark(size: 34),
                   ],
                 ),
               ),

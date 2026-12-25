@@ -195,7 +195,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         ),
                       ),
                     ),
-                    const GlowHeartMark(size: 26),
+                    const GlowHeartMark(size: 32),
                   ],
                 ),
               ),

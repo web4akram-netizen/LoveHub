@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../utils/discover_preferences.dart';
 import '../utils/discover_repository.dart';
 
 class NearbyUserCard extends StatelessWidget {
@@ -10,11 +11,13 @@ class NearbyUserCard extends StatelessWidget {
     required this.user,
     required this.onMessage,
     this.onTap,
+    this.distanceMode = DiscoverDistanceMode.kilometers,
   });
 
   final NearbyUser user;
   final VoidCallback onMessage;
   final VoidCallback? onTap;
+  final DiscoverDistanceMode distanceMode;
 
   IconData? get _genderIcon => switch (user.gender) {
         'female' => Icons.female_rounded,
@@ -35,6 +38,9 @@ class NearbyUserCard extends StatelessWidget {
     final theme = Theme.of(context);
     final chipLabel = _chipLabel;
     final onlineText = user.isOnline ? 'Online' : null;
+    final distanceText = user.distanceLabelFor(
+      approximate: distanceMode == DiscoverDistanceMode.nearby,
+    );
 
     return GlassCard(
       margin: const EdgeInsets.only(bottom: 12),
@@ -101,8 +107,8 @@ class NearbyUserCard extends StatelessWidget {
                     Flexible(
                       child: Text(
                         onlineText == null
-                            ? user.distanceLabel
-                            : '${user.distanceLabel} • $onlineText',
+                            ? distanceText
+                            : '$distanceText • $onlineText',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelSmall?.copyWith(

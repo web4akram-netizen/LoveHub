@@ -79,7 +79,7 @@ class LoveHubBackground extends StatelessWidget {
   }
 }
 
-/// Glowing neon heart loop brand mark.
+/// Approved LoveHub interlocking-hearts logo mark.
 class GlowHeartMark extends StatelessWidget {
   const GlowHeartMark({super.key, this.size = 44});
 
@@ -90,68 +90,14 @@ class GlowHeartMark extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: const CustomPaint(painter: _GlowHeartPainter()),
+      child: Image.asset(
+        'assets/branding/lovehub_logo.png',
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        semanticLabel: 'LoveHub',
+      ),
     );
   }
-}
-
-class _GlowHeartPainter extends CustomPainter {
-  const _GlowHeartPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final heart = Path()
-      ..moveTo(w * 0.50, h * 0.85)
-      ..cubicTo(w * 0.16, h * 0.62, w * 0.06, h * 0.35, w * 0.22, h * 0.21)
-      ..cubicTo(w * 0.36, h * 0.09, w * 0.50, h * 0.22, w * 0.50, h * 0.37)
-      ..cubicTo(w * 0.50, h * 0.22, w * 0.64, h * 0.09, w * 0.78, h * 0.21)
-      ..cubicTo(w * 0.94, h * 0.35, w * 0.84, h * 0.62, w * 0.50, h * 0.85);
-
-    final glow = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.14
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..color = AppColors.primary.withOpacity(0.45)
-      ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, w * 0.10);
-    canvas.drawPath(heart, glow);
-
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.085
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFFFF9AB0), AppColors.primary, AppColors.primaryLight],
-      ).createShader(Rect.fromLTWH(0, 0, w, h));
-    canvas.drawPath(heart, stroke);
-
-    final ribbon = Path()
-      ..moveTo(w * 0.27, h * 0.58)
-      ..cubicTo(
-        w * 0.40,
-        h * 0.46,
-        w * 0.48,
-        h * 0.68,
-        w * 0.70,
-        h * 0.62,
-      );
-    final ribbonPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.072
-      ..strokeCap = StrokeCap.round
-      ..shader = const LinearGradient(
-        colors: [AppColors.primaryLight, Color(0xFFFFC0D0), AppColors.primary],
-      ).createShader(Rect.fromLTWH(0, 0, w, h));
-    canvas.drawPath(ribbon, ribbonPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// Stylised couple-under-the-stars hero illustration for the Welcome screen.
@@ -855,8 +801,8 @@ class BrandHeader extends StatelessWidget {
       child: Row(
         children: [
           if (showHeart) ...[
-            const GlowHeartMark(size: 30),
-            const SizedBox(width: 8),
+            const GlowHeartMark(size: 38),
+            const SizedBox(width: 7),
           ],
           Expanded(
             child: Text(

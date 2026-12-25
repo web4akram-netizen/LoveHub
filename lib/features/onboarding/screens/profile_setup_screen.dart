@@ -175,7 +175,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
                 child: Row(
                   children: [
-                    const GlowHeartMark(size: 26),
+                    const GlowHeartMark(size: 32),
                     const SizedBox(width: 8),
                     Text(
                       'Profile Setup',
