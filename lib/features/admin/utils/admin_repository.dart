@@ -558,10 +558,16 @@ class AdminRepository {
 
   final SupabaseClient _client;
 
-  static const String adminEmail = 'web4akram@gmail.com';
+  /// The panel was requested for web4akram@gmail.com; the owner's live
+  /// account is akram.mobile1998@gmail.com and uses the same server-side
+  /// admin gate.
+  static const Set<String> adminEmails = <String>{
+    'web4akram@gmail.com',
+    'akram.mobile1998@gmail.com',
+  };
 
   static bool isAdminEmail(String? email) =>
-      (email ?? '').trim().toLowerCase() == adminEmail;
+      adminEmails.contains((email ?? '').trim().toLowerCase());
 
   Future<Map<String, dynamic>> _call(
     String function, [
