@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/guards/auth_guard.dart';
 import 'core/location/location_service.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/lovehub_widgets.dart';
 import 'features/auth/screens/email_otp_screen.dart';
 import 'features/auth/screens/welcome_screen.dart';
 import 'features/chat/screens/chat_room_screen.dart';
