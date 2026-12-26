@@ -474,13 +474,14 @@ class ConnectionRepository {
   ConnectionActionResult _mapPostgrestError(PostgrestException error) {
     final code = error.code ?? '';
     final message = error.message.toLowerCase();
+    final details = error.details?.toString().toLowerCase() ?? '';
     if (code == 'PGRST202' ||
         (message.contains('could not find the function') &&
             message.contains('public.'))) {
       return const ConnectionActionResult(ok: false, error: 'RPC_MISSING');
     }
-    if (code == '42P01' || message.contains('relation') &&
-        message.contains('does not exist')) {
+    if (code == '42P01' ||
+        (message.contains('relation') && message.contains('does not exist'))) {
       return const ConnectionActionResult(ok: false, error: 'TABLE_MISSING');
     }
     if (code == '42501' || message.contains('permission denied')) {
@@ -492,7 +493,7 @@ class ConnectionRepository {
     if (code == 'P0001' &&
         (message.contains('blocked') ||
             message.contains('user_block') ||
-            error.details?.toLowerCase().contains('blocked') == true)) {
+            details.contains('blocked'))) {
       return const ConnectionActionResult(ok: false, error: 'BLOCKED');
     }
     if (message.contains('invalid_connection')) {
