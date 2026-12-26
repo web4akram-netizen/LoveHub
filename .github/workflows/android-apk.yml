@@ -36,6 +36,118 @@ jobs:
             rmdir test 2>/dev/null || true
           fi
 
+      - name: Configure stable release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Release signing secrets not configured; falling back to debug signing."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import base64
+          import os
+          import re
+          from pathlib import Path
+
+          keystore_b64 = os.environ['ANDROID_KEYSTORE_BASE64']
+          store_password = os.environ['ANDROID_KEYSTORE_PASSWORD']
+          key_alias = os.environ['ANDROID_KEY_ALIAS']
+          key_password = os.environ['ANDROID_KEY_PASSWORD']
+
+          app_dir = Path('android/app')
+          keystore_name = 'lovehub-release.jks'
+          (app_dir / keystore_name).write_bytes(base64.b64decode(keystore_b64))
+          Path('android/key.properties').write_text(
+              'storePassword=' + store_password + '\n'
+              'keyPassword=' + key_password + '\n'
+              'keyAlias=' + key_alias + '\n'
+              'storeFile=' + keystore_name + '\n'
+          )
+
+          kts = app_dir / 'build.gradle.kts'
+          groovy = app_dir / 'build.gradle'
+          if kts.exists():
+              text = kts.read_text()
+              if 'val keystoreProperties' not in text:
+                  m = re.search(r'plugins\s*\{[\s\S]*?\}', text)
+                  if not m:
+                      raise SystemExit('plugins block not found in build.gradle.kts')
+                  loader = (
+                      '\n\nval keystoreProperties = java.util.Properties()\n'
+                      'val keystorePropertiesFile = rootProject.file("key.properties")\n'
+                      'if (keystorePropertiesFile.exists()) {\n'
+                      '    keystoreProperties.load(java.io.FileInputStream(keystorePropertiesFile))\n'
+                      '}\n'
+                  )
+                  text = text[:m.end()] + loader + text[m.end():]
+              if 'signingConfigs {' not in text:
+                  m = re.search(r'android\s*\{', text)
+                  if not m:
+                      raise SystemExit('android block not found in build.gradle.kts')
+                  block = (
+                      '\n    signingConfigs {\n'
+                      '        create("release") {\n'
+                      '            keyAlias = keystoreProperties.getProperty("keyAlias")\n'
+                      '            keyPassword = keystoreProperties.getProperty("keyPassword")\n'
+                      '            storeFile = file(keystoreProperties.getProperty("storeFile"))\n'
+                      '            storePassword = keystoreProperties.getProperty("storePassword")\n'
+                      '        }\n'
+                      '    }\n'
+                  )
+                  text = text[:m.end()] + block + text[m.end():]
+              text, count = re.subn(
+                  r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',
+                  'signingConfig = signingConfigs.getByName("release")',
+                  text,
+              )
+              if count == 0:
+                  raise SystemExit('release signingConfig line not found in build.gradle.kts')
+              kts.write_text(text)
+          elif groovy.exists():
+              text = groovy.read_text()
+              if 'keystoreProperties' not in text:
+                  m = re.search(r'plugins\s*\{[\s\S]*?\}', text)
+                  if not m:
+                      raise SystemExit('plugins block not found in build.gradle')
+                  loader = (
+                      "\n\ndef keystoreProperties = new Properties()\n"
+                      "def keystorePropertiesFile = rootProject.file('key.properties')\n"
+                      "if (keystorePropertiesFile.exists()) {\n"
+                      "    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\n"
+                      "}\n"
+                  )
+                  text = text[:m.end()] + loader + text[m.end():]
+              if 'signingConfigs {' not in text:
+                  m = re.search(r'android\s*\{', text)
+                  if not m:
+                      raise SystemExit('android block not found in build.gradle')
+                  block = (
+                      '\n    signingConfigs {\n'
+                      '        release {\n'
+                      "            keyAlias keystoreProperties['keyAlias']\n"
+                      "            keyPassword keystoreProperties['keyPassword']\n"
+                      "            storeFile file(keystoreProperties['storeFile'])\n"
+                      "            storePassword keystoreProperties['storePassword']\n"
+                      '        }\n'
+                      '    }\n'
+                  )
+                  text = text[:m.end()] + block + text[m.end():]
+              text, count = re.subn(
+                  r'signingConfig\s+signingConfigs\.debug',
+                  'signingConfig signingConfigs.release',
+                  text,
+              )
+              if count == 0:
+                  raise SystemExit('release signingConfig line not found in build.gradle')
+              groovy.write_text(text)
+          else:
+              raise SystemExit('No Android app build.gradle found')
+          PY
+
       - name: Apply LoveHub launcher icons and app name
         run: |
           RES="android/app/src/main/res"
@@ -139,6 +251,5 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
               --title "LoveHub APK (build ${GITHUB_RUN_NUMBER})" \
-              --notes "Automated release APK from workflow run ${GITHUB_RUN_NUMBER} (${GITHUB_SHA})." \
-              --prerelease
+              --notes "Automated release APK from workflow run ${GITHUB_RUN_NUMBER} (${GITHUB_SHA})."
           fi
