@@ -72,15 +72,22 @@ jobs:
           groovy = app_dir / 'build.gradle'
           if kts.exists():
               text = kts.read_text()
+              imports = ''
+              if 'import java.util.Properties' not in text:
+                  imports += 'import java.util.Properties\n'
+              if 'import java.io.FileInputStream' not in text:
+                  imports += 'import java.io.FileInputStream\n'
+              if imports:
+                  text = imports + '\n' + text
               if 'val keystoreProperties' not in text:
                   m = re.search(r'plugins\s*\{[\s\S]*?\}', text)
                   if not m:
                       raise SystemExit('plugins block not found in build.gradle.kts')
                   loader = (
-                      '\n\nval keystoreProperties = java.util.Properties()\n'
+                      '\n\nval keystoreProperties = Properties()\n'
                       'val keystorePropertiesFile = rootProject.file("key.properties")\n'
                       'if (keystorePropertiesFile.exists()) {\n'
-                      '    keystoreProperties.load(java.io.FileInputStream(keystorePropertiesFile))\n'
+                      '    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\n'
                       '}\n'
                   )
                   text = text[:m.end()] + loader + text[m.end():]
