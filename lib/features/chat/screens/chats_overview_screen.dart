@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
-import '../../connections/screens/connection_requests_screen.dart';
-import '../../connections/screens/connections_list_screen.dart';
 import '../../notifications/widgets/notification_bell_button.dart';
 import '../utils/chat_repository.dart';
 import '../widgets/chat_skeletons.dart';
@@ -53,20 +51,6 @@ class _ChatsOverviewScreenState extends State<ChatsOverviewScreen> {
     }
   }
 
-  Future<void> _openRequests() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const ConnectionRequestsScreen()),
-    );
-    if (mounted) await _load();
-  }
-
-  Future<void> _openConnections() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const ConnectionsListScreen()),
-    );
-    if (mounted) await _load();
-  }
-
   Future<void> _openConversation(ConversationSummary conversation) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -101,16 +85,6 @@ class _ChatsOverviewScreenState extends State<ChatsOverviewScreen> {
                       unreadCount: widget.unreadNotifications,
                       onTap: widget.onOpenNotifications!,
                     ),
-                  HeaderIconButton(
-                    icon: Icons.people_alt_outlined,
-                    onTap: _openConnections,
-                    tooltip: 'Connections',
-                  ),
-                  HeaderIconButton(
-                    icon: Icons.person_add_rounded,
-                    onTap: _openRequests,
-                    tooltip: 'Connection requests',
-                  ),
                   HeaderIconButton(
                     icon: Icons.refresh_rounded,
                     onTap: _load,

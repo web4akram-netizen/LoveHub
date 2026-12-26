@@ -231,6 +231,16 @@ class ProfileRepository {
     return rows.length;
   }
 
+  Future<int> loadSavedCount() async {
+    final me = _client.auth.currentUser;
+    if (me == null) throw StateError('Not signed in.');
+    final rows = await _client
+        .from('saved_posts')
+        .select('post_id')
+        .eq('user_id', me.id);
+    return rows.length;
+  }
+
   Future<void> updateSafetySetting({
     required String userId,
     bool? showOnlineStatus,

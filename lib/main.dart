@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -344,22 +345,33 @@ class _LoveHubBottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surface.withOpacity(0.98),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF1E141A), Color(0xFF140D11)],
+        ),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
         border: Border(
-          top: BorderSide(color: AppColors.borderSoft.withOpacity(0.9)),
+          top: BorderSide(color: AppColors.primary.withOpacity(0.22), width: 1),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.35),
-            blurRadius: 18,
-            offset: const Offset(0, -6),
+            color: Colors.black.withOpacity(0.5),
+            blurRadius: 24,
+            offset: const Offset(0, -10),
+          ),
+          BoxShadow(
+            color: AppColors.primary.withOpacity(0.10),
+            blurRadius: 22,
+            spreadRadius: -8,
+            offset: const Offset(0, -4),
           ),
         ],
       ),
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 66,
+          height: 68,
           child: Row(
             children: [
               for (var i = 0; i < _items.length; i++)
@@ -367,7 +379,10 @@ class _LoveHubBottomNav extends StatelessWidget {
                   child: _BottomNavItem(
                     item: _items[i],
                     selected: i == index,
-                    onTap: () => onChanged(i),
+                    onTap: () {
+                      unawaited(HapticFeedback.selectionClick());
+                      onChanged(i);
+                    },
                   ),
                 ),
             ],
@@ -378,7 +393,7 @@ class _LoveHubBottomNav extends StatelessWidget {
   }
 }
 
-class _BottomNavItem extends StatelessWidget {
+class _BottomNavItem extends StatefulWidget {
   const _BottomNavItem({
     required this.item,
     required this.selected,
@@ -390,48 +405,121 @@ class _BottomNavItem extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_BottomNavItem> createState() => _BottomNavItemState();
+}
+
+class _BottomNavItemState extends State<_BottomNavItem> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
+    final selected = widget.selected;
+    final item = widget.item;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOut,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-            decoration: BoxDecoration(
-              gradient: selected ? AppGradients.primarySoft : null,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-              boxShadow: selected
-                  ? [
-                      BoxShadow(
-                        color: AppColors.primary.withOpacity(0.38),
-                        blurRadius: 12,
-                        spreadRadius: -2,
-                        offset: const Offset(0, 3),
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _pressed ? 0.9 : (selected ? 1.0 : 0.96),
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOutCubic,
+              width: selected ? 58 : 44,
+              height: 34,
+              decoration: BoxDecoration(
+                gradient: selected ? AppGradients.primarySoft : null,
+                color: selected
+                    ? null
+                    : AppColors.surfaceHigh.withOpacity(0.45),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                border: Border.all(
+                  color: selected
+                      ? Colors.transparent
+                      : AppColors.border.withOpacity(0.7),
+                ),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: AppColors.primary.withOpacity(0.45),
+                          blurRadius: 16,
+                          spreadRadius: -2,
+                          offset: const Offset(0, 4),
+                        ),
+                      ]
+                    : const [],
+              ),
+              child: Center(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 260),
+                  switchInCurve: Curves.easeOutBack,
+                  switchOutCurve: Curves.easeIn,
+                  transitionBuilder: (child, animation) {
+                    return FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(
+                        scale: Tween<double>(begin: 0.72, end: 1.0)
+                            .animate(animation),
+                        child: child,
                       ),
-                    ]
-                  : const [],
+                    );
+                  },
+                  child: Icon(
+                    selected ? item.activeIcon : item.icon,
+                    key: ValueKey<bool>(selected),
+                    size: 21,
+                    color: selected ? Colors.white : AppColors.textMuted,
+                  ),
+                ),
+              ),
             ),
-            child: Icon(
-              selected ? item.activeIcon : item.icon,
-              size: 21,
-              color: selected ? Colors.white : AppColors.textMuted,
+            const SizedBox(height: 4),
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? AppColors.primaryLight : AppColors.textMuted,
+                letterSpacing: selected ? 0.25 : 0.1,
+                height: 1.1,
+              ),
+              child: Text(
+                item.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            item.label,
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? AppColors.primaryLight : AppColors.textMuted,
-              letterSpacing: 0.1,
+            const SizedBox(height: 3),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOutBack,
+              width: selected ? 16 : 4,
+              height: 3,
+              decoration: BoxDecoration(
+                color: selected
+                    ? AppColors.primaryLight
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: AppColors.primary.withOpacity(0.55),
+                          blurRadius: 8,
+                          spreadRadius: 1,
+                        ),
+                      ]
+                    : const [],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

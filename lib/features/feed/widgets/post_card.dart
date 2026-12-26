@@ -8,10 +8,16 @@ import '../../profile/screens/user_profile_screen.dart';
 import '../utils/feed_repository.dart';
 
 class PostCard extends StatefulWidget {
-  const PostCard({super.key, required this.post, this.onMessage});
+  const PostCard({
+    super.key,
+    required this.post,
+    this.onMessage,
+    this.onSavedChanged,
+  });
 
   final FeedPost post;
   final VoidCallback? onMessage;
+  final ValueChanged<bool>? onSavedChanged;
 
   @override
   State<PostCard> createState() => _PostCardState();
@@ -22,13 +28,15 @@ class _PostCardState extends State<PostCard> {
   late bool _liked;
   late int _likeCount;
   bool _likeBusy = false;
-  bool _saved = false;
+  bool _savedBusy = false;
+  late bool _saved;
 
   @override
   void initState() {
     super.initState();
     _liked = widget.post.likedByMe;
     _likeCount = widget.post.likeCount;
+    _saved = widget.post.savedByMe;
   }
 
   @override
@@ -37,11 +45,18 @@ class _PostCardState extends State<PostCard> {
     if (oldWidget.post.id != widget.post.id) {
       _liked = widget.post.likedByMe;
       _likeCount = widget.post.likeCount;
-    } else if (!_likeBusy &&
-        (oldWidget.post.likeCount != widget.post.likeCount ||
-            oldWidget.post.likedByMe != widget.post.likedByMe)) {
-      _liked = widget.post.likedByMe;
-      _likeCount = widget.post.likeCount;
+      _saved = widget.post.savedByMe;
+      _savedBusy = false;
+    } else {
+      if (!_likeBusy &&
+          (oldWidget.post.likeCount != widget.post.likeCount ||
+              oldWidget.post.likedByMe != widget.post.likedByMe)) {
+        _liked = widget.post.likedByMe;
+        _likeCount = widget.post.likeCount;
+      }
+      if (!_savedBusy && oldWidget.post.savedByMe != widget.post.savedByMe) {
+        _saved = widget.post.savedByMe;
+      }
     }
   }
 
@@ -89,6 +104,48 @@ class _PostCardState extends State<PostCard> {
         initialCount: _likeCount,
       ),
     );
+  }
+
+  Future<void> _toggleSaved() async {
+    if (_savedBusy) return;
+    final wasSaved = _saved;
+    final nextSaved = !wasSaved;
+    setState(() {
+      _savedBusy = true;
+      _saved = nextSaved;
+    });
+    try {
+      if (nextSaved) {
+        await _repo.savePost(widget.post.id);
+      } else {
+        await _repo.unsavePost(widget.post.id);
+      }
+      if (!mounted) return;
+      widget.onSavedChanged?.call(nextSaved);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              nextSaved
+                  ? 'Saved. Open Profile → Saved to view it anytime.'
+                  : 'Removed from saved posts.',
+            ),
+          ),
+        );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saved = wasSaved);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Could not update saved posts. Please retry.'),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _savedBusy = false);
+    }
   }
 
   void _share() {
@@ -276,7 +333,7 @@ class _PostCardState extends State<PostCard> {
                     : Icons.bookmark_border_rounded,
                 tooltip: _saved ? 'Remove bookmark' : 'Save post',
                 active: _saved,
-                onTap: () => setState(() => _saved = !_saved),
+                onTap: _toggleSaved,
               ),
             ],
           ),

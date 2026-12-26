@@ -271,7 +271,8 @@ class _EmailOtpScreenState extends State<EmailOtpScreen>
                           _buildOtpBoxes(theme),
                           const SizedBox(height: 12),
                           Text(
-                            "কোড ইনবক্সে না পেলে Spam ফোল্ডার চেক করুন এবং 'Not spam' দিন।",
+                            "If the code isn't in your inbox, check your Spam "
+                            "folder and mark the email 'Not spam'.",
                             textAlign: TextAlign.center,
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: AppColors.textMuted,

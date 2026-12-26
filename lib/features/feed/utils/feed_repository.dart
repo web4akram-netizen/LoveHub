@@ -13,6 +13,7 @@ class FeedPost {
     required this.createdAt,
     this.likeCount = 0,
     this.likedByMe = false,
+    this.savedByMe = false,
   });
 
   final String id;
@@ -24,10 +25,12 @@ class FeedPost {
   final DateTime createdAt;
   final int likeCount;
   final bool likedByMe;
+  final bool savedByMe;
 
   FeedPost copyWith({
     int? likeCount,
     bool? likedByMe,
+    bool? savedByMe,
   }) {
     return FeedPost(
       id: id,
@@ -39,6 +42,7 @@ class FeedPost {
       createdAt: createdAt,
       likeCount: likeCount ?? this.likeCount,
       likedByMe: likedByMe ?? this.likedByMe,
+      savedByMe: savedByMe ?? this.savedByMe,
     );
   }
 }
@@ -115,9 +119,11 @@ class FeedRepository {
         .select('id, full_name, avatar_url')
         .inFilter('id', authorIds.toList());
     final likesFuture = _loadLikeRows(postIds);
+    final savedFuture = _loadSavedIds(postIds);
 
     final authors = await authorsFuture;
     final likeRows = await likesFuture;
+    final savedIds = await savedFuture;
     final authorsById = {
       for (final author in authors) author['id'] as String: author,
     };
@@ -145,6 +151,136 @@ class FeedRepository {
               DateTime.tryParse(row['created_at'] as String) ?? DateTime.now(),
           likeCount: likeCounts[row['id'] as String] ?? 0,
           likedByMe: likedByMe.contains(row['id'] as String),
+          savedByMe: savedIds.contains(row['id'] as String),
+        ),
+    ];
+  }
+
+  Future<Set<String>> _loadSavedIds(Set<String> postIds) async {
+    if (postIds.isEmpty) return const <String>{};
+    try {
+      final rows = await _client
+          .from('saved_posts')
+          .select('post_id')
+          .eq('user_id', _meId)
+          .inFilter('post_id', postIds.toList());
+      return {
+        for (final row in rows)
+          if (row['post_id'] is String) row['post_id'] as String,
+      };
+    } catch (_) {
+      // Saved posts table may not exist before migration 011 is applied.
+      return const <String>{};
+    }
+  }
+
+  Future<void> savePost(String postId) async {
+    final meId = _meId;
+    try {
+      await _client.from('saved_posts').insert({
+        'user_id': meId,
+        'post_id': postId,
+      });
+    } on PostgrestException catch (error) {
+      // Double-tap / duplicate bookmark is idempotent for the user.
+      if (error.code != '23505') rethrow;
+    }
+  }
+
+  Future<void> unsavePost(String postId) async {
+    final meId = _meId;
+    await _client
+        .from('saved_posts')
+        .delete()
+        .eq('user_id', meId)
+        .eq('post_id', postId);
+  }
+
+  /// Loads the signed-in user's saved posts, newest save first, hiding
+  /// blocked authors and any post that is no longer available.
+  Future<List<FeedPost>> loadSavedPosts() async {
+    final me = _client.auth.currentUser;
+    if (me == null) throw StateError('Not signed in.');
+
+    final savedRows = await _client
+        .from('saved_posts')
+        .select('post_id, created_at')
+        .eq('user_id', me.id)
+        .order('created_at', ascending: false)
+        .limit(100);
+
+    final orderedIds = <String>[];
+    for (final row in savedRows) {
+      final id = row['post_id'];
+      if (id is String && !orderedIds.contains(id)) orderedIds.add(id);
+    }
+    if (orderedIds.isEmpty) return const [];
+
+    final blockRows = await _client
+        .from('user_blocks')
+        .select('blocker_id, blocked_id')
+        .or('blocker_id.eq.${me.id},blocked_id.eq.${me.id}');
+    final blockedIds = <String>{
+      for (final row in blockRows)
+        row['blocker_id'] == me.id
+            ? row['blocked_id'] as String
+            : row['blocker_id'] as String,
+    };
+
+    final rows = await _client
+        .from('posts')
+        .select('id, author_id, body, image_url, created_at')
+        .inFilter('id', orderedIds)
+        .limit(100);
+    final rowsById = <String, Map<String, dynamic>>{
+      for (final row in rows)
+        if (row['id'] is String) row['id'] as String: Map<String, dynamic>.from(row),
+    };
+
+    final visible = <Map<String, dynamic>>[
+      for (final id in orderedIds)
+        if (rowsById[id] != null &&
+            !blockedIds.contains(rowsById[id]!['author_id']))
+          rowsById[id]!,
+    ];
+    if (visible.isEmpty) return const [];
+
+    final authorIds = {for (final row in visible) row['author_id'] as String};
+    final postIds = {for (final row in visible) row['id'] as String};
+
+    final authors = await _client
+        .from('users')
+        .select('id, full_name, avatar_url')
+        .inFilter('id', authorIds.toList());
+    final likeRows = await _loadLikeRows(postIds);
+    final authorsById = {
+      for (final author in authors) author['id'] as String: author,
+    };
+
+    final likeCounts = <String, int>{};
+    final likedByMe = <String>{};
+    for (final like in likeRows) {
+      final postId = like['post_id'];
+      if (postId is! String) continue;
+      likeCounts[postId] = (likeCounts[postId] ?? 0) + 1;
+      if (like['user_id'] == me.id) likedByMe.add(postId);
+    }
+
+    return [
+      for (final row in visible)
+        FeedPost(
+          id: row['id'] as String,
+          authorId: row['author_id'] as String,
+          authorName: _nameOf(authorsById[row['author_id']]),
+          authorAvatarUrl:
+              (authorsById[row['author_id']]?['avatar_url'] as String?) ?? '',
+          body: (row['body'] as String?)?.trim() ?? '',
+          imageUrl: (row['image_url'] as String?) ?? '',
+          createdAt:
+              DateTime.tryParse(row['created_at'] as String) ?? DateTime.now(),
+          likeCount: likeCounts[row['id'] as String] ?? 0,
+          likedByMe: likedByMe.contains(row['id'] as String),
+          savedByMe: true,
         ),
     ];
   }

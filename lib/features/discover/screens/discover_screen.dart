@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 import '../../../core/location/location_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
-import '../../connections/screens/connection_requests_screen.dart';
-import '../../connections/screens/connections_list_screen.dart';
 import '../../connections/utils/connection_repository.dart';
 import '../../profile/screens/blocked_users_screen.dart';
 import '../../notifications/widgets/notification_bell_button.dart';
@@ -150,22 +148,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (mounted) await _load();
   }
 
-  Future<void> _openRequests() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const ConnectionRequestsScreen()),
-    );
-    if (!mounted) return;
-    await _refreshConnectionStatuses();
-  }
-
-  Future<void> _openConnections() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const ConnectionsListScreen()),
-    );
-    if (!mounted) return;
-    await _refreshConnectionStatuses();
-  }
-
   Future<void> _openMenu() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -177,8 +159,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         onRefresh: () => unawaited(_refreshFromMenu()),
         onPreferencesChanged: _applyPreferences,
         onOpenBlockedUsers: () => unawaited(_openBlockedUsers()),
-        onOpenRequests: () => unawaited(_openRequests()),
-        onOpenConnections: () => unawaited(_openConnections()),
       ),
     );
   }

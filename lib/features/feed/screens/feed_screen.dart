@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../../../core/widgets/spinning_refresh_button.dart';
 import '../../notifications/widgets/notification_bell_button.dart';
 import '../../profile/utils/profile_repository.dart';
 import '../utils/feed_repository.dart';
@@ -126,8 +127,8 @@ class _FeedScreenState extends State<FeedScreen> {
                       unreadCount: widget.unreadNotifications,
                       onTap: widget.onOpenNotifications!,
                     ),
-                  HeaderIconButton(
-                    icon: Icons.refresh_rounded,
+                  SpinningRefreshButton(
+                    spinning: _loading,
                     onTap: _load,
                     tooltip: 'Refresh feed',
                   ),

@@ -9,6 +9,7 @@ import '../../../core/widgets/spinning_refresh_button.dart';
 import '../../chat/screens/chat_room_screen.dart';
 import '../../profile/screens/user_profile_screen.dart';
 import '../utils/connection_repository.dart';
+import 'connection_requests_screen.dart';
 
 /// Dedicated list of all accepted connections with quick Chat and Unfriend.
 class ConnectionsListScreen extends StatefulWidget {
@@ -60,6 +61,13 @@ class _ConnectionsListScreenState extends State<ConnectionsListScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _openRequests() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const ConnectionRequestsScreen()),
+    );
+    if (mounted) await _load();
   }
 
   void _openChat(ConnectedUser user) {
@@ -195,6 +203,11 @@ class _ConnectionsListScreenState extends State<ConnectionsListScreen> {
                           ),
                         ],
                       ),
+                    ),
+                    HeaderIconButton(
+                      icon: Icons.person_add_alt_1_rounded,
+                      onTap: _openRequests,
+                      tooltip: 'Connection requests',
                     ),
                     SpinningRefreshButton(
                       spinning: _loading,

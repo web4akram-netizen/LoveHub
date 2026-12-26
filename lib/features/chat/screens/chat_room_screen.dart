@@ -5,7 +5,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
-import '../../connections/screens/connections_list_screen.dart';
 import '../../connections/utils/connection_repository.dart';
 import '../../connections/widgets/connection_action_bar.dart';
 import '../../profile/screens/user_profile_screen.dart';
@@ -221,13 +220,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
     if (!mounted) return;
     setState(() => _connectionStatus = status);
-  }
-
-  Future<void> _openConnections() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const ConnectionsListScreen()),
-    );
-    if (mounted) await _refresh(silent: true);
   }
 
   Future<void> _connectFromChat() async {
@@ -489,11 +481,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 ),
               ),
             ),
-          ),
-          HeaderIconButton(
-            icon: Icons.people_alt_outlined,
-            onTap: () => unawaited(_openConnections()),
-            tooltip: 'Connections',
           ),
         ],
       ),

@@ -5,12 +5,15 @@ import '../../../core/guards/auth_guard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
 import '../../../core/widgets/spinning_refresh_button.dart';
+import '../../admin/screens/admin_panel_screen.dart';
+import '../../admin/utils/admin_repository.dart';
 import '../../connections/screens/connections_list_screen.dart';
 import '../../notifications/widgets/notification_bell_button.dart';
 import '../utils/profile_repository.dart';
 import '../widgets/profile_skeleton.dart';
 import 'blocked_users_screen.dart';
 import 'edit_profile_screen.dart';
+import 'saved_posts_screen.dart';
 
 class MyProfileSettingsScreen extends StatefulWidget {
   const MyProfileSettingsScreen({
@@ -37,6 +40,11 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
   int? _connectionsCount;
   int? _postsCount;
   int? _blockedCount;
+  int? _savedCount;
+
+  bool get _isAdminEmail => AdminRepository.isAdminEmail(
+        Supabase.instance.client.auth.currentUser?.email,
+      );
 
   @override
   void initState() {
@@ -81,15 +89,17 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
 
   Future<void> _loadStats() async {
     final results = await Future.wait<int?>([
-      _safeCount(_repo.loadConnectionsCount),
+      _safeCount(_repo.loadSavedCount),
       _safeCount(_repo.loadPostsCount),
       _safeCount(_repo.loadBlockedCount),
+      _safeCount(_repo.loadConnectionsCount),
     ]);
     if (!mounted) return;
     setState(() {
-      _connectionsCount = results[0];
+      _savedCount = results[0];
       _postsCount = results[1];
       _blockedCount = results[2];
+      _connectionsCount = results[3];
     });
   }
 
@@ -118,6 +128,20 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
       MaterialPageRoute(builder: (_) => const ConnectionsListScreen()),
     );
     if (mounted) await _loadStats();
+  }
+
+  Future<void> _openSavedPosts() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const SavedPostsScreen()),
+    );
+    if (mounted) await _loadStats();
+  }
+
+  Future<void> _openAdminPanel() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const AdminPanelScreen()),
+    );
+    if (mounted) await _refreshAll();
   }
 
   Future<void> _openHelp() async {
@@ -526,8 +550,11 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
           children: [
             Expanded(
               child: _StatTile(
-                value: _connectionsCount?.toString() ?? '–',
-                label: 'Connected',
+                value: _savedCount?.toString() ?? '–',
+                label: 'Saved',
+                icon: Icons.bookmark_rounded,
+                onTap: _openSavedPosts,
+                highlighted: true,
               ),
             ),
             const SizedBox(width: 10),
@@ -535,6 +562,7 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
               child: _StatTile(
                 value: _postsCount?.toString() ?? '–',
                 label: 'Posts',
+                icon: Icons.dynamic_feed_rounded,
               ),
             ),
             const SizedBox(width: 10),
@@ -542,6 +570,8 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
               child: _StatTile(
                 value: _blockedCount?.toString() ?? '–',
                 label: 'Blocked',
+                icon: Icons.block_rounded,
+                onTap: _openBlockedUsers,
               ),
             ),
           ],
@@ -605,6 +635,107 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
             ),
           ),
         ),
+        if (_isAdminEmail) ...[
+          const SizedBox(height: 12),
+          GlassCard(
+            padding: EdgeInsets.zero,
+            radius: 20,
+            gradient: AppGradients.cardElevated,
+            borderColor: AppColors.primary.withOpacity(0.45),
+            onTap: _openAdminPanel,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      gradient: AppGradients.primarySoft,
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primary.withOpacity(0.38),
+                          blurRadius: 14,
+                          offset: const Offset(0, 5),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.admin_panel_settings_rounded,
+                      size: 21,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'Admin Panel',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withOpacity(0.18),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.pill),
+                                border: Border.all(
+                                  color: AppColors.primary.withOpacity(0.4),
+                                ),
+                              ),
+                              child: const Text(
+                                'ADMIN',
+                                style: TextStyle(
+                                  color: Color(0xFFFFB0C2),
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.6,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Users, locations, reports & account controls',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppColors.textMuted,
+                            fontSize: 11.5,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppColors.accent,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         const SectionLabel('Safety & Privacy'),
         GlassCard(
@@ -748,39 +879,84 @@ class _OnlinePill extends StatelessWidget {
 }
 
 class _StatTile extends StatelessWidget {
-  const _StatTile({required this.value, required this.label});
+  const _StatTile({
+    required this.value,
+    required this.label,
+    this.icon,
+    this.onTap,
+    this.highlighted = false,
+  });
 
   final String value;
   final String label;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return GlassCard(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-      radius: 18,
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
+    return Semantics(
+      button: onTap != null,
+      label: '$label $value',
+      child: GlassCard(
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
+        radius: 18,
+        onTap: onTap,
+        gradient: highlighted ? AppGradients.cardElevated : null,
+        borderColor:
+            highlighted ? AppColors.primary.withOpacity(0.42) : null,
+        child: Column(
+          children: [
+            if (icon != null) ...[
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(
+                    highlighted ? 0.22 : 0.12,
+                  ),
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(
+                    color: AppColors.primary.withOpacity(
+                      highlighted ? 0.45 : 0.22,
+                    ),
+                  ),
+                ),
+                child: Icon(
+                  icon,
+                  size: 15,
+                  color: highlighted
+                      ? AppColors.accent
+                      : AppColors.primaryLight,
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
+            Text(
+              value,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
+              ),
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: AppColors.textMuted,
-              fontSize: 11,
-              letterSpacing: 0.2,
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: highlighted
+                    ? AppColors.accent
+                    : AppColors.textMuted,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.2,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -5,8 +5,6 @@ import '../../../core/widgets/lovehub_widgets.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../core/widgets/spinning_refresh_button.dart';
 import '../../chat/screens/chat_room_screen.dart';
-import '../../connections/screens/connection_requests_screen.dart';
-import '../../connections/screens/connections_list_screen.dart';
 import '../../profile/screens/user_profile_screen.dart';
 import '../utils/notification_repository.dart';
 
@@ -127,12 +125,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         }
         break;
       case 'connection_request':
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) => const ConnectionRequestsScreen(),
-          ),
+        _showSnack(
+          'Open My Profile → Connections to review connection requests.',
         );
-        if (mounted) await _load();
         break;
       case 'connection_accepted':
         if (actorId != null && actorId.isNotEmpty) {
@@ -146,11 +141,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
           );
         } else {
-          await Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => const ConnectionsListScreen(),
-            ),
-          );
+          _showSnack('Open My Profile → Connections to see your connections.');
         }
         if (mounted) await _load();
         break;
