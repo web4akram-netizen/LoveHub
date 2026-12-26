@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../../../core/widgets/spinning_refresh_button.dart';
 import '../../connections/utils/connection_repository.dart';
 import '../../connections/widgets/connection_action_bar.dart';
 import '../utils/profile_repository.dart';
 import '../widgets/profile_details_view.dart';
+import '../widgets/profile_skeleton.dart';
 
 class UserProfileScreen extends StatefulWidget {
   const UserProfileScreen({
@@ -51,11 +53,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     _load();
   }
 
-  Future<ConnectionStatus> _safeLoadConnectionStatus() async {
+  Future<ConnectionStatus?> _tryLoadConnectionStatus() async {
     try {
       return await _connectionRepo.loadStatus(widget.userId);
     } catch (_) {
-      return ConnectionStatus.none;
+      return null;
     }
   }
 
@@ -68,17 +70,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       final results = await Future.wait<dynamic>([
         _repo.loadProfile(widget.userId),
         _repo.isBlockedByMe(widget.userId),
-        _safeLoadConnectionStatus(),
+        _tryLoadConnectionStatus(),
       ]);
       if (!mounted) return;
+      final loadedStatus = results[2] as ConnectionStatus?;
       setState(() {
         _profile = results[0] as UserProfile;
         _blockedByMe = results[1] as bool;
-        _connectionStatus = results[2] as ConnectionStatus;
+        if (loadedStatus != null) _connectionStatus = loadedStatus;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'Could not load this profile.');
+      if (_profile != null) {
+        _showSnack('Could not refresh profile. Please retry.');
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -91,12 +97,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _refreshConnectionStatus() async {
-    final status = await _safeLoadConnectionStatus();
-    if (!mounted) return;
-    setState(() => _connectionStatus = status);
-  }
-
   Future<void> _connect() async {
     if (_connectionBusy) return;
     setState(() => _connectionBusy = true);
@@ -104,9 +104,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       final result = await _connectionRepo.sendRequest(widget.userId);
       if (!mounted) return;
       if (result.ok) {
-        await _refreshConnectionStatus();
+        final status = await _connectionRepo.resolveStatusAfterAction(
+          widget.userId,
+          result,
+        );
         if (!mounted) return;
-        final status = _connectionStatus;
+        setState(() => _connectionStatus = status);
         if (status == ConnectionStatus.accepted) {
           _showSnack('You are already connected with $_displayName.');
         } else if (status == ConnectionStatus.pendingReceived) {
@@ -136,8 +139,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       );
       if (!mounted) return;
       if (result.ok) {
-        await _refreshConnectionStatus();
+        final status = await _connectionRepo.resolveStatusAfterAction(
+          widget.userId,
+          result,
+        );
         if (!mounted) return;
+        setState(() => _connectionStatus = status);
         _showSnack(
           accept
               ? 'Connected with $_displayName • Unlimited chat unlocked.'
@@ -185,8 +192,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       final result = await _connectionRepo.disconnect(widget.userId);
       if (!mounted) return;
       if (result.ok) {
-        await _refreshConnectionStatus();
+        final status = await _connectionRepo.resolveStatusAfterAction(
+          widget.userId,
+          result,
+        );
         if (!mounted) return;
+        setState(() {
+          _connectionStatus = status == ConnectionStatus.none
+              ? ConnectionStatus.disconnected
+              : status;
+        });
         _showSnack(
           'Disconnected from $_displayName. 5-message reply limit applies again.',
         );
@@ -378,8 +393,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                         ),
                       ),
                     ),
-                    HeaderIconButton(
-                      icon: Icons.refresh_rounded,
+                    SpinningRefreshButton(
+                      spinning: _loading,
                       onTap: _load,
                       tooltip: 'Refresh profile',
                     ),
@@ -407,10 +422,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     UserProfile? profile,
     String avatarUrl,
   ) {
-    if (_loading && profile == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
     if (_error != null && profile == null) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -427,6 +438,25 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       );
     }
 
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 280),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      child: _loading
+          ? const ProfileSkeleton(key: ValueKey('user-profile-skeleton'))
+          : KeyedSubtree(
+              key: const ValueKey('user-profile-content'),
+              child: _buildContent(context, theme, profile, avatarUrl),
+            ),
+    );
+  }
+
+  Widget _buildContent(
+    BuildContext context,
+    ThemeData theme,
+    UserProfile? profile,
+    String avatarUrl,
+  ) {
     final name = profile?.displayName.isNotEmpty == true
         ? profile!.displayName
         : (widget.initialName.isEmpty ? 'LoveHub member' : widget.initialName);

@@ -269,6 +269,16 @@ class _EmailOtpScreenState extends State<EmailOtpScreen>
                           ),
                           const SizedBox(height: 22),
                           _buildOtpBoxes(theme),
+                          const SizedBox(height: 12),
+                          Text(
+                            "কোড ইনবক্সে না পেলে Spam ফোল্ডার চেক করুন এবং 'Not spam' দিন।",
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: AppColors.textMuted,
+                              fontSize: 11.5,
+                              height: 1.4,
+                            ),
+                          ),
                           if (_error != null) ...[
                             const SizedBox(height: 14),
                             Text(

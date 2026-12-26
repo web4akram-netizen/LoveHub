@@ -6,8 +6,10 @@ import '../../../core/location/location_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
 import '../../connections/screens/connection_requests_screen.dart';
+import '../../connections/screens/connections_list_screen.dart';
 import '../../connections/utils/connection_repository.dart';
 import '../../profile/screens/blocked_users_screen.dart';
+import '../../notifications/widgets/notification_bell_button.dart';
 import '../../profile/screens/user_profile_screen.dart';
 import '../utils/discover_preferences.dart';
 import '../utils/discover_repository.dart';
@@ -16,11 +18,18 @@ import '../widgets/discover_skeleton.dart';
 import '../widgets/nearby_user_card.dart';
 
 class DiscoverScreen extends StatefulWidget {
-  const DiscoverScreen({super.key, this.onMessageUser});
+  const DiscoverScreen({
+    super.key,
+    this.onMessageUser,
+    this.onOpenNotifications,
+    this.unreadNotifications = 0,
+  });
 
   /// Called when the Message CTA is tapped. When null, a placeholder
   /// snackbar is shown (used until Chat wiring is provided by the shell).
   final ValueChanged<NearbyUser>? onMessageUser;
+  final VoidCallback? onOpenNotifications;
+  final int unreadNotifications;
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -149,6 +158,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     await _refreshConnectionStatuses();
   }
 
+  Future<void> _openConnections() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const ConnectionsListScreen()),
+    );
+    if (!mounted) return;
+    await _refreshConnectionStatuses();
+  }
+
   Future<void> _openMenu() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -161,29 +178,22 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         onPreferencesChanged: _applyPreferences,
         onOpenBlockedUsers: () => unawaited(_openBlockedUsers()),
         onOpenRequests: () => unawaited(_openRequests()),
+        onOpenConnections: () => unawaited(_openConnections()),
       ),
     );
   }
 
-  Future<Map<String, ConnectionStatus>> _safeLoadStatuses() async {
+  Future<Map<String, ConnectionStatus>?> _tryLoadStatuses() async {
     try {
       return await _connectionRepo.loadStatuses();
     } catch (_) {
-      return const {};
-    }
-  }
-
-  Future<ConnectionStatus> _safeLoadStatus(String userId) async {
-    try {
-      return await _connectionRepo.loadStatus(userId);
-    } catch (_) {
-      return ConnectionStatus.none;
+      return null;
     }
   }
 
   Future<void> _refreshConnectionStatuses() async {
-    final statuses = await _safeLoadStatuses();
-    if (!mounted) return;
+    final statuses = await _tryLoadStatuses();
+    if (!mounted || statuses == null) return;
     setState(() => _connectionStates = statuses);
   }
 
@@ -214,7 +224,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       final result = await _connectionRepo.sendRequest(user.id);
       if (!mounted) return;
       if (result.ok) {
-        final status = await _safeLoadStatus(user.id);
+        final status = await _connectionRepo.resolveStatusAfterAction(
+          user.id,
+          result,
+        );
         if (!mounted) return;
         setState(() {
           _connectionStates = {..._connectionStates, user.id: status};
@@ -248,7 +261,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       );
       if (!mounted) return;
       if (result.ok) {
-        final status = await _safeLoadStatus(user.id);
+        final status = await _connectionRepo.resolveStatusAfterAction(
+          user.id,
+          result,
+        );
         if (!mounted) return;
         setState(() {
           _connectionStates = {..._connectionStates, user.id: status};
@@ -277,12 +293,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       await LocationService.syncCurrentLocation();
       final results = await Future.wait<dynamic>([
         _repo.load(),
-        _safeLoadStatuses(),
+        _tryLoadStatuses(),
       ]);
       if (!mounted) return;
       setState(() {
         _users = results[0] as List<NearbyUser>;
-        _connectionStates = results[1] as Map<String, ConnectionStatus>;
+        _connectionStates =
+            (results[1] as Map<String, ConnectionStatus>?) ??
+                _connectionStates;
       });
     } catch (_) {
       if (!mounted) return;
@@ -339,6 +357,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 title: 'LoveHub',
                 padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
                 actions: [
+                  if (widget.onOpenNotifications != null)
+                    NotificationBellButton(
+                      unreadCount: widget.unreadNotifications,
+                      onTap: widget.onOpenNotifications!,
+                    ),
                   HeaderIconButton(
                     icon: Icons.tune_rounded,
                     onTap: _openMenu,

@@ -18,6 +18,7 @@ class DiscoverMenuSheet extends StatefulWidget {
     required this.onPreferencesChanged,
     required this.onOpenBlockedUsers,
     required this.onOpenRequests,
+    required this.onOpenConnections,
   });
 
   final DiscoverPreferences initialPreferences;
@@ -25,6 +26,7 @@ class DiscoverMenuSheet extends StatefulWidget {
   final ValueChanged<DiscoverPreferences> onPreferencesChanged;
   final VoidCallback onOpenBlockedUsers;
   final VoidCallback onOpenRequests;
+  final VoidCallback onOpenConnections;
 
   @override
   State<DiscoverMenuSheet> createState() => _DiscoverMenuSheetState();
@@ -264,6 +266,15 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
           onTap: () {
             Navigator.of(context).pop();
             widget.onOpenRequests();
+          },
+        ),
+        _MenuTile(
+          icon: Icons.people_alt_rounded,
+          title: 'Connections',
+          subtitle: 'View connected people, chat or unfriend',
+          onTap: () {
+            Navigator.of(context).pop();
+            widget.onOpenConnections();
           },
         ),
         _MenuTile(

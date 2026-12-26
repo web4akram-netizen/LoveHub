@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
 import '../../../core/widgets/skeleton.dart';
+import '../../profile/screens/user_profile_screen.dart';
 import '../utils/feed_repository.dart';
 
 class PostCard extends StatefulWidget {
@@ -17,8 +18,78 @@ class PostCard extends StatefulWidget {
 }
 
 class _PostCardState extends State<PostCard> {
-  bool _liked = false;
+  final _repo = FeedRepository();
+  late bool _liked;
+  late int _likeCount;
+  bool _likeBusy = false;
   bool _saved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _liked = widget.post.likedByMe;
+    _likeCount = widget.post.likeCount;
+  }
+
+  @override
+  void didUpdateWidget(covariant PostCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.post.id != widget.post.id) {
+      _liked = widget.post.likedByMe;
+      _likeCount = widget.post.likeCount;
+    } else if (!_likeBusy &&
+        (oldWidget.post.likeCount != widget.post.likeCount ||
+            oldWidget.post.likedByMe != widget.post.likedByMe)) {
+      _liked = widget.post.likedByMe;
+      _likeCount = widget.post.likeCount;
+    }
+  }
+
+  Future<void> _toggleLike() async {
+    if (_likeBusy) return;
+    final wasLiked = _liked;
+    final previousCount = _likeCount;
+    final nextCount = previousCount + (wasLiked ? -1 : 1);
+    setState(() {
+      _likeBusy = true;
+      _liked = !wasLiked;
+      _likeCount = nextCount < 0 ? 0 : nextCount;
+    });
+    try {
+      if (wasLiked) {
+        await _repo.unlikePost(widget.post.id);
+      } else {
+        await _repo.likePost(widget.post.id);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _liked = wasLiked;
+        _likeCount = previousCount;
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Could not update like. Please retry.'),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _likeBusy = false);
+    }
+  }
+
+  void _openLikers() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _PostLikersSheet(
+        postId: widget.post.id,
+        initialCount: _likeCount,
+      ),
+    );
+  }
 
   void _share() {
     final text = widget.post.body.isEmpty
@@ -133,7 +204,43 @@ class _PostCardState extends State<PostCard> {
               ),
             ),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
+          InkWell(
+            onTap: _openLikers,
+            borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.favorite_rounded,
+                    size: 14,
+                    color: _likeCount > 0
+                        ? AppColors.primary
+                        : AppColors.textMuted,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '$_likeCount Likes',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: _likeCount > 0
+                          ? AppColors.primaryLight
+                          : AppColors.textMuted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 3),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: AppColors.textMuted,
+                  ),
+                ],
+              ),
+            ),
+          ),
           Container(
             height: 1,
             margin: const EdgeInsets.symmetric(vertical: 6),
@@ -147,7 +254,7 @@ class _PostCardState extends State<PostCard> {
                     : Icons.favorite_border_rounded,
                 label: _liked ? 'Liked' : 'Like',
                 active: _liked,
-                onTap: () => setState(() => _liked = !_liked),
+                onTap: () => _toggleLike(),
               ),
               const SizedBox(width: 18),
               if (widget.onMessage != null)
@@ -185,6 +292,267 @@ class _PostCardState extends State<PostCard> {
     if (diff.inHours < 24) return '${diff.inHours}h ago';
     if (diff.inDays < 7) return '${diff.inDays}d ago';
     return '${time.day}/${time.month}/${time.year}';
+  }
+}
+
+/// Bottom sheet listing everyone who liked a post.
+class _PostLikersSheet extends StatefulWidget {
+  const _PostLikersSheet({
+    required this.postId,
+    required this.initialCount,
+  });
+
+  final String postId;
+  final int initialCount;
+
+  @override
+  State<_PostLikersSheet> createState() => _PostLikersSheetState();
+}
+
+class _PostLikersSheetState extends State<_PostLikersSheet> {
+  final _repo = FeedRepository();
+  List<PostLiker>? _likers;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final likers = await _repo.loadLikers(widget.postId);
+      if (!mounted) return;
+      setState(() => _likers = likers);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'Could not load likes. Please retry.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _openProfile(PostLiker liker) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => UserProfileScreen(
+          userId: liker.id,
+          initialName: liker.displayName,
+          initialAvatarUrl: liker.avatarUrl,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final likers = _likers ?? const <PostLiker>[];
+    final maxHeight = MediaQuery.of(context).size.height * 0.68;
+
+    return SafeArea(
+      top: false,
+      child: Container(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          border: Border.fromBorderSide(BorderSide(color: AppColors.border)),
+        ),
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.textMuted.withOpacity(0.35),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                const Icon(
+                  Icons.favorite_rounded,
+                  size: 19,
+                  color: AppColors.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Liked by',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    border: Border.all(
+                      color: AppColors.primary.withOpacity(0.32),
+                    ),
+                  ),
+                  child: Text(
+                    '${_loading ? widget.initialCount : likers.length} Likes',
+                    style: const TextStyle(
+                      color: Color(0xFFFFB0C2),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Flexible(child: _buildBody(theme, likers)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody(ThemeData theme, List<PostLiker> likers) {
+    if (_loading && _likers == null) {
+      return SkeletonLoader(
+        child: ListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 4,
+          itemBuilder: (context, index) => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: const [
+                SkeletonCircle(size: 44),
+                SizedBox(width: 12),
+                SkeletonBox(width: 140, height: 13, radius: 6),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (_error != null && _likers == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _load,
+              icon: const Icon(Icons.refresh_rounded, size: 17),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (likers.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 26),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.favorite_border_rounded,
+              size: 34,
+              color: AppColors.textMuted,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'No likes yet',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Be the first to like this post.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppColors.textMuted,
+                fontSize: 12.5,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ListView.separated(
+      shrinkWrap: true,
+      padding: const EdgeInsets.only(top: 2, bottom: 6),
+      itemCount: likers.length,
+      separatorBuilder: (_, __) => Container(
+        height: 1,
+        color: AppColors.borderSoft.withOpacity(0.7),
+      ),
+      itemBuilder: (context, index) {
+        final liker = likers[index];
+        return InkWell(
+          onTap: () => _openProfile(liker),
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+            child: Row(
+              children: [
+                AvatarCircle(
+                  name: liker.displayName,
+                  imageUrl: liker.avatarUrl,
+                  radius: 21,
+                  showRing: false,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    liker.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 19,
+                  color: AppColors.textMuted,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 }
 

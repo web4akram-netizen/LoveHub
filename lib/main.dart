@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/guards/auth_guard.dart';
@@ -13,8 +14,12 @@ import 'features/chat/screens/chats_overview_screen.dart';
 import 'features/discover/screens/discover_screen.dart';
 import 'features/discover/utils/discover_repository.dart';
 import 'features/feed/screens/feed_screen.dart';
+import 'features/notifications/screens/notifications_screen.dart';
+import 'features/notifications/utils/local_notification_service.dart';
+import 'features/notifications/utils/notification_repository.dart';
 import 'features/onboarding/screens/profile_setup_screen.dart';
 import 'features/profile/screens/my_profile_settings_screen.dart';
+import 'features/updates/utils/app_update_service.dart';
 
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabaseKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
@@ -32,6 +37,12 @@ Future<void> main() async {
     url: _supabaseUrl,
     anonKey: _supabaseKey,
   );
+
+  try {
+    await LocalNotificationService.instance.initialize();
+  } catch (_) {
+    // System tray alerts are best-effort; the in-app center still works.
+  }
 
   runApp(const LoveHubApp());
 }
@@ -80,20 +91,32 @@ class _ReadyShell extends StatefulWidget {
 }
 
 class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
+  final _notificationRepo = NotificationRepository();
   int _index = 0;
   Timer? _heartbeat;
+  Timer? _notificationPoll;
   bool _foreground = true;
+  bool _pollingNotifications = false;
+  int _unreadNotifications = 0;
+  final Set<String> _alertedNotificationIds = <String>{};
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _startHeartbeat();
+    _startNotificationPolling();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_pollNotifications());
+      if (mounted) unawaited(AppUpdateService.checkOnColdStart(context));
+    });
   }
 
   @override
   void dispose() {
     _stopHeartbeat();
+    _notificationPoll?.cancel();
+    _notificationPoll = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -103,10 +126,103 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _foreground = true;
       _startHeartbeat();
+      unawaited(_pollNotifications());
     } else {
       _foreground = false;
       _stopHeartbeat();
     }
+  }
+
+  void _startNotificationPolling() {
+    _notificationPoll ??= Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => unawaited(_pollNotifications()),
+    );
+  }
+
+  Future<void> _pollNotifications() async {
+    if (_pollingNotifications) return;
+    final me = Supabase.instance.client.auth.currentUser;
+    if (me == null) return;
+    _pollingNotifications = true;
+    try {
+      final items = await _notificationRepo.loadNotifications(limit: 60);
+      if (!mounted) return;
+      final unread = items.where((item) => !item.isRead).length;
+      if (unread != _unreadNotifications) {
+        setState(() => _unreadNotifications = unread);
+      }
+      await _showTrayAlerts(me.id, items);
+    } catch (_) {
+      // Polling is best-effort; transient/offline errors are ignored.
+    } finally {
+      _pollingNotifications = false;
+    }
+  }
+
+  /// Shows a real Android system tray alert for each new unread notification,
+  /// persisting seen notification IDs so alerts are never duplicated across
+  /// polls or restarts. Works without Firebase/FCM via local polling.
+  Future<void> _showTrayAlerts(
+    String userId,
+    List<AppNotification> items,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'notified_notification_ids_$userId';
+    final stored = prefs.getStringList(key);
+    final seen = <String>{
+      ..._alertedNotificationIds,
+      ...?stored,
+    };
+
+    if (stored == null) {
+      // First run baseline: don't buzz for historical unread items.
+      final baseline = [for (final item in items) item.id];
+      for (final id in baseline) {
+        _alertedNotificationIds.add(id);
+      }
+      await prefs.setStringList(key, baseline.take(120).toList());
+      return;
+    }
+
+    final fresh = [
+      for (final item in items)
+        if (!item.isRead && !seen.contains(item.id)) item,
+    ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    if (fresh.isEmpty) return;
+
+    for (final item in fresh) {
+      if (_alertedNotificationIds.contains(item.id)) continue;
+      _alertedNotificationIds.add(item.id);
+      await LocalNotificationService.instance.show(
+        id: item.id,
+        title: item.displayTitle,
+        body: item.displayBody,
+      );
+    }
+
+    final updated = <String>[
+      for (final item in fresh.reversed) item.id,
+      for (final id in stored)
+        if (!fresh.any((item) => item.id == id)) id,
+    ];
+    await prefs.setStringList(key, updated.take(120).toList());
+  }
+
+  void _openNotifications() {
+    Navigator.of(context)
+        .push<void>(
+          MaterialPageRoute(
+            builder: (_) => NotificationsScreen(
+              onSwitchTab: (index) {
+                if (mounted) setState(() => _index = index);
+              },
+            ),
+          ),
+        )
+        .then((_) {
+      if (mounted) unawaited(_pollNotifications());
+    });
   }
 
   void _startHeartbeat() {
@@ -160,16 +276,28 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final tabs = <Widget>[
-      DiscoverScreen(onMessageUser: _openChatWith),
+      DiscoverScreen(
+        onMessageUser: _openChatWith,
+        onOpenNotifications: _openNotifications,
+        unreadNotifications: _unreadNotifications,
+      ),
       FeedScreen(
         onMessageUser: (userId, userName, userAvatarUrl) => _openChat(
           userId: userId,
           userName: userName,
           userAvatarUrl: userAvatarUrl,
         ),
+        onOpenNotifications: _openNotifications,
+        unreadNotifications: _unreadNotifications,
       ),
-      const ChatsOverviewScreen(),
-      const MyProfileSettingsScreen(),
+      ChatsOverviewScreen(
+        onOpenNotifications: _openNotifications,
+        unreadNotifications: _unreadNotifications,
+      ),
+      MyProfileSettingsScreen(
+        onOpenNotifications: _openNotifications,
+        unreadNotifications: _unreadNotifications,
+      ),
     ];
 
     return Scaffold(

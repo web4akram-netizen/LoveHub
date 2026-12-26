@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Connection lifecycle state for a pair, from the current user's perspective.
@@ -107,21 +109,85 @@ class ConnectionOverview {
   bool get isEmpty => incoming.isEmpty && outgoing.isEmpty;
 }
 
+/// An accepted connection shown in the dedicated Connections list.
+class ConnectedUser {
+  const ConnectedUser({
+    required this.connectionId,
+    required this.userId,
+    required this.fullName,
+    required this.avatarUrl,
+    required this.isOnline,
+    this.connectedAt,
+  });
+
+  final String connectionId;
+  final String userId;
+  final String fullName;
+  final String avatarUrl;
+  final bool isOnline;
+  final DateTime? connectedAt;
+
+  String get displayName {
+    final name = fullName.trim();
+    return name.isEmpty ? 'LoveHub member' : name;
+  }
+
+  factory ConnectedUser.fromMap(Map<String, dynamic> map) {
+    return ConnectedUser(
+      connectionId: (map['connection_id'] as String?) ?? '',
+      userId: (map['user_id'] as String?) ?? '',
+      fullName: (map['full_name'] as String?)?.trim() ?? '',
+      avatarUrl: (map['avatar_url'] as String?) ?? '',
+      isOnline: map['is_online'] == true,
+      connectedAt: DateTime.tryParse((map['connected_at'] as String?) ?? ''),
+    );
+  }
+}
+
 class ConnectionActionResult {
   const ConnectionActionResult({
     required this.ok,
     this.error,
     this.status,
     this.connectionId,
+    this.senderId,
+    this.receiverId,
+    this.changed = false,
   });
 
   final bool ok;
   final String? error;
   final String? status;
   final String? connectionId;
+  final String? senderId;
+  final String? receiverId;
+  final bool changed;
 
   bool get isBlocked => error == 'BLOCKED';
   bool get isUnauthenticated => error == 'UNAUTHENTICATED';
+
+  /// Resolves the post-action status locally so the UI stays accurate even if
+  /// the follow-up status refresh fails transiently.
+  ConnectionStatus? inferredStatus(String meId) {
+    switch (status) {
+      case 'accepted':
+        return ConnectionStatus.accepted;
+      case 'declined':
+        return ConnectionStatus.declined;
+      case 'disconnected':
+        return ConnectionStatus.disconnected;
+      case 'pending':
+        if (senderId != null && senderId == meId) {
+          return ConnectionStatus.pendingSent;
+        }
+        if (receiverId != null && receiverId == meId) {
+          return ConnectionStatus.pendingReceived;
+        }
+        return ConnectionStatus.pendingSent;
+      default:
+        return null;
+    }
+  }
 }
 
 String connectionErrorMessage(ConnectionActionResult result) {
@@ -136,6 +202,22 @@ String connectionErrorMessage(ConnectionActionResult result) {
       return 'This user is no longer available.';
     case 'REQUEST_NOT_FOUND':
       return 'This request is no longer available.';
+    case 'INVALID_USER_ID':
+      return 'This profile link is invalid. Please refresh and retry.';
+    case 'RPC_MISSING':
+      return 'Connect service needs an update. Please update LoveHub and retry.';
+    case 'TABLE_MISSING':
+      return 'Connect is not set up yet. Please update LoveHub and retry.';
+    case 'PERMISSION_DENIED':
+      return 'You do not have permission for this action. Please log in again.';
+    case 'ALREADY_EXISTS':
+      return 'A connection with this user already exists. Refreshing status.';
+    case 'CONFLICT':
+      return 'A connection request is already being processed. Please retry.';
+    case 'SERVER_ERROR':
+      return 'The server could not complete this action. Please retry.';
+    case 'NETWORK_ERROR':
+      return 'Network issue. Check your connection and retry.';
     default:
       return 'Connection action failed. Please retry.';
   }
@@ -152,12 +234,22 @@ class ConnectionRepository {
 
   static const String _columns =
       'id, sender_id, receiver_id, status, created_at, updated_at';
+  static final RegExp _uuidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+    r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
+  String? get currentUserId => _client.auth.currentUser?.id;
 
   String get _meId {
     final me = _client.auth.currentUser;
     if (me == null) throw StateError('Not signed in.');
-    return me.id;
+    return _normalizeId(me.id);
   }
+
+  static String _normalizeId(String value) => value.trim().toLowerCase();
+
+  static bool _isValidUuid(String value) => _uuidPattern.hasMatch(value);
 
   Future<List<UserConnection>> loadMyConnections() async {
     final me = _meId;
@@ -173,10 +265,11 @@ class ConnectionRepository {
   }
 
   Future<UserConnection?> loadConnection(String otherUserId) async {
+    final other = _normalizeId(otherUserId);
+    if (!_isValidUuid(other)) return null;
     final all = await loadMyConnections();
     for (final connection in all) {
-      if (connection.senderId == otherUserId ||
-          connection.receiverId == otherUserId) {
+      if (connection.senderId == other || connection.receiverId == other) {
         return connection;
       }
     }
@@ -190,6 +283,24 @@ class ConnectionRepository {
     return connection.statusFor(me);
   }
 
+  /// Reloads the pair status after a successful action. If the follow-up
+  /// read fails transiently, falls back to the status returned by the RPC so
+  /// the UI never silently regresses to "Not connected".
+  Future<ConnectionStatus> resolveStatusAfterAction(
+    String otherUserId,
+    ConnectionActionResult result,
+  ) async {
+    try {
+      return await loadStatus(otherUserId);
+    } catch (_) {
+      try {
+        return result.inferredStatus(_meId) ?? ConnectionStatus.none;
+      } catch (_) {
+        return ConnectionStatus.none;
+      }
+    }
+  }
+
   /// Status map keyed by the other user's id (for Discover cards).
   Future<Map<String, ConnectionStatus>> loadStatuses() async {
     final me = _meId;
@@ -199,6 +310,69 @@ class ConnectionRepository {
       map[connection.counterpartIdFor(me)] = connection.statusFor(me);
     }
     return map;
+  }
+
+  /// Accepted connections with online state for the Connections list.
+  /// Uses the migration 010 RPC, with a direct participant query fallback.
+  Future<List<ConnectedUser>> loadConnectedUsers() async {
+    try {
+      final raw = await _client.rpc('get_my_connections');
+      dynamic value = raw;
+      if (value is String) {
+        try {
+          value = jsonDecode(value);
+        } catch (_) {
+          value = null;
+        }
+      }
+      if (value is List) {
+        return [
+          for (final row in value)
+            if (row is Map)
+              ConnectedUser.fromMap(Map<String, dynamic>.from(row)),
+        ];
+      }
+    } catch (_) {
+      // Fall through to direct participant query (e.g. RPC not deployed yet).
+    }
+
+    final me = _meId;
+    final all = await loadMyConnections();
+    final accepted = [
+      for (final connection in all)
+        if (connection.statusFor(me) == ConnectionStatus.accepted) connection,
+    ];
+    if (accepted.isEmpty) return const [];
+
+    final otherIds = <String>{
+      for (final connection in accepted) connection.counterpartIdFor(me),
+    };
+    final userRows = await _client
+        .from('users')
+        .select('id, full_name, avatar_url')
+        .inFilter('id', otherIds.toList());
+    final usersById = {
+      for (final row in userRows)
+        row['id'] as String: Map<String, dynamic>.from(row),
+    };
+
+    return [
+      for (final connection in accepted)
+        if (usersById[connection.counterpartIdFor(me)] != null)
+          ConnectedUser(
+            connectionId: connection.id,
+            userId: connection.counterpartIdFor(me),
+            fullName: (usersById[connection.counterpartIdFor(me)]!['full_name']
+                        as String?)
+                    ?.trim() ??
+                '',
+            avatarUrl: (usersById[connection.counterpartIdFor(me)]![
+                        'avatar_url'] as String?) ??
+                '',
+            isOnline: false,
+            connectedAt: connection.updatedAt,
+          ),
+    ];
   }
 
   Future<ConnectionOverview> loadOverview() async {
@@ -246,46 +420,120 @@ class ConnectionRepository {
     return ConnectionOverview(incoming: incoming, outgoing: outgoing);
   }
 
-  Future<ConnectionActionResult> sendRequest(String targetUserId) async {
-    final res = await _client.rpc(
+  Future<ConnectionActionResult> sendRequest(String targetUserId) {
+    final target = _normalizeId(targetUserId);
+    return _runRpc(
       'send_connection_request',
-      params: {'p_target_user_id': targetUserId},
+      params: {'p_target_user_id': target},
+      validateUserId: target,
     );
-    return _parseResult(res);
   }
 
   Future<ConnectionActionResult> respond({
     required String senderId,
     required bool accept,
-  }) async {
-    final res = await _client.rpc(
+  }) {
+    final sender = _normalizeId(senderId);
+    return _runRpc(
       'respond_connection_request',
       params: {
-        'p_sender_id': senderId,
+        'p_sender_id': sender,
         'p_accept': accept,
       },
+      validateUserId: sender,
     );
-    return _parseResult(res);
   }
 
-  Future<ConnectionActionResult> disconnect(String otherUserId) async {
-    final res = await _client.rpc(
+  Future<ConnectionActionResult> disconnect(String otherUserId) {
+    final other = _normalizeId(otherUserId);
+    return _runRpc(
       'disconnect_user_connection',
-      params: {'p_other_user_id': otherUserId},
+      params: {'p_other_user_id': other},
+      validateUserId: other,
     );
-    return _parseResult(res);
+  }
+
+  Future<ConnectionActionResult> _runRpc(
+    String name, {
+    required Map<String, dynamic> params,
+    required String validateUserId,
+  }) async {
+    if (!_isValidUuid(validateUserId)) {
+      return const ConnectionActionResult(ok: false, error: 'INVALID_USER_ID');
+    }
+    try {
+      final raw = await _client.rpc(name, params: params);
+      return _parseResult(raw);
+    } on PostgrestException catch (error) {
+      return _mapPostgrestError(error);
+    } catch (_) {
+      return const ConnectionActionResult(ok: false, error: 'NETWORK_ERROR');
+    }
+  }
+
+  ConnectionActionResult _mapPostgrestError(PostgrestException error) {
+    final code = error.code ?? '';
+    final message = error.message.toLowerCase();
+    if (code == 'PGRST202' ||
+        (message.contains('could not find the function') &&
+            message.contains('public.'))) {
+      return const ConnectionActionResult(ok: false, error: 'RPC_MISSING');
+    }
+    if (code == '42P01' || message.contains('relation') &&
+        message.contains('does not exist')) {
+      return const ConnectionActionResult(ok: false, error: 'TABLE_MISSING');
+    }
+    if (code == '42501' || message.contains('permission denied')) {
+      return const ConnectionActionResult(ok: false, error: 'PERMISSION_DENIED');
+    }
+    if (code == '23505') {
+      return const ConnectionActionResult(ok: false, error: 'ALREADY_EXISTS');
+    }
+    if (code == 'P0001' &&
+        (message.contains('blocked') ||
+            message.contains('user_block') ||
+            error.details?.toLowerCase().contains('blocked') == true)) {
+      return const ConnectionActionResult(ok: false, error: 'BLOCKED');
+    }
+    if (message.contains('invalid_connection')) {
+      return const ConnectionActionResult(ok: false, error: 'CONFLICT');
+    }
+    if (message.contains('forbidden_connection_transition')) {
+      return const ConnectionActionResult(ok: false, error: 'CONFLICT');
+    }
+    return const ConnectionActionResult(ok: false, error: 'SERVER_ERROR');
   }
 
   ConnectionActionResult _parseResult(dynamic raw) {
-    if (raw is! Map) {
-      return const ConnectionActionResult(ok: false, error: 'UNKNOWN');
+    dynamic value = raw;
+    if (value is String) {
+      try {
+        value = jsonDecode(value);
+      } catch (_) {
+        return const ConnectionActionResult(ok: false, error: 'SERVER_ERROR');
+      }
     }
-    final map = Map<String, dynamic>.from(raw);
+    if (value is List && value.isNotEmpty) value = value.first;
+    if (value is! Map) {
+      return const ConnectionActionResult(ok: false, error: 'SERVER_ERROR');
+    }
+    final map = Map<String, dynamic>.from(value);
+    String? readString(String key) {
+      final item = map[key];
+      if (item == null) return null;
+      return item is String ? item : item.toString();
+    }
+
+    final okValue = map['ok'];
+    final ok = okValue == true || okValue == 'true';
     return ConnectionActionResult(
-      ok: map['ok'] == true,
-      error: map['error'] as String?,
-      status: map['status'] as String?,
-      connectionId: map['connection_id'] as String?,
+      ok: ok,
+      error: readString('error'),
+      status: readString('status'),
+      connectionId: readString('connection_id'),
+      senderId: readString('sender_id'),
+      receiverId: readString('receiver_id'),
+      changed: map['changed'] == true || map['changed'] == 'true',
     );
   }
 

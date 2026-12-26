@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../../notifications/widgets/notification_bell_button.dart';
 import '../../profile/utils/profile_repository.dart';
 import '../utils/feed_repository.dart';
 import '../widgets/compose_post_sheet.dart';
@@ -16,9 +17,16 @@ typedef FeedMessageHandler = void Function(
 );
 
 class FeedScreen extends StatefulWidget {
-  const FeedScreen({super.key, this.onMessageUser});
+  const FeedScreen({
+    super.key,
+    this.onMessageUser,
+    this.onOpenNotifications,
+    this.unreadNotifications = 0,
+  });
 
   final FeedMessageHandler? onMessageUser;
+  final VoidCallback? onOpenNotifications;
+  final int unreadNotifications;
 
   @override
   State<FeedScreen> createState() => _FeedScreenState();
@@ -113,6 +121,11 @@ class _FeedScreenState extends State<FeedScreen> {
                 title: 'LoveHub',
                 padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
                 actions: [
+                  if (widget.onOpenNotifications != null)
+                    NotificationBellButton(
+                      unreadCount: widget.unreadNotifications,
+                      onTap: widget.onOpenNotifications!,
+                    ),
                   HeaderIconButton(
                     icon: Icons.refresh_rounded,
                     onTap: _load,
@@ -233,6 +246,7 @@ class _FeedScreenState extends State<FeedScreen> {
         final post = posts[index];
         final handler = widget.onMessageUser;
         return PostCard(
+          key: ValueKey(post.id),
           post: post,
           onMessage: handler == null
               ? null

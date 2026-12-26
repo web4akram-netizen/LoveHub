@@ -4,12 +4,23 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/guards/auth_guard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../../../core/widgets/spinning_refresh_button.dart';
+import '../../connections/screens/connections_list_screen.dart';
+import '../../notifications/widgets/notification_bell_button.dart';
 import '../utils/profile_repository.dart';
+import '../widgets/profile_skeleton.dart';
 import 'blocked_users_screen.dart';
 import 'edit_profile_screen.dart';
 
 class MyProfileSettingsScreen extends StatefulWidget {
-  const MyProfileSettingsScreen({super.key});
+  const MyProfileSettingsScreen({
+    super.key,
+    this.onOpenNotifications,
+    this.unreadNotifications = 0,
+  });
+
+  final VoidCallback? onOpenNotifications;
+  final int unreadNotifications;
 
   @override
   State<MyProfileSettingsScreen> createState() =>
@@ -36,7 +47,7 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
 
   Future<void> _load() async {
     setState(() {
-      _loading = _profile == null;
+      _loading = true;
       _error = null;
     });
     try {
@@ -46,6 +57,15 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'Could not load your profile.');
+      if (_profile != null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Could not refresh profile. Please retry.'),
+            ),
+          );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -89,6 +109,13 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
   Future<void> _openBlockedUsers() async {
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const BlockedUsersScreen()),
+    );
+    if (mounted) await _loadStats();
+  }
+
+  Future<void> _openConnections() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const ConnectionsListScreen()),
     );
     if (mounted) await _loadStats();
   }
@@ -301,8 +328,13 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
                 title: 'My Profile & Settings',
                 padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
                 actions: [
-                  HeaderIconButton(
-                    icon: Icons.refresh_rounded,
+                  if (widget.onOpenNotifications != null)
+                    NotificationBellButton(
+                      unreadCount: widget.unreadNotifications,
+                      onTap: widget.onOpenNotifications!,
+                    ),
+                  SpinningRefreshButton(
+                    spinning: _loading,
                     onTap: _refreshAll,
                     tooltip: 'Refresh profile',
                   ),
@@ -324,13 +356,7 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
   }
 
   Widget _buildBody(BuildContext context) {
-    final theme = Theme.of(context);
     final profile = _profile;
-
-    if (_loading && profile == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
     if (_error != null && profile == null) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -346,6 +372,25 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
         ],
       );
     }
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 280),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      child: _loading
+          ? const ProfileSkeleton(
+              key: ValueKey('my-profile-skeleton'),
+              showStats: true,
+            )
+          : KeyedSubtree(
+              key: const ValueKey('my-profile-content'),
+              child: _buildContent(context, profile),
+            ),
+    );
+  }
+
+  Widget _buildContent(BuildContext context, UserProfile? profile) {
+    final theme = Theme.of(context);
 
     if (profile == null) return const SizedBox.shrink();
 
@@ -500,6 +545,65 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 12),
+        GlassCard(
+          padding: EdgeInsets.zero,
+          radius: 20,
+          onTap: _openConnections,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: AppColors.primary.withOpacity(0.28),
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.people_alt_rounded,
+                    size: 19,
+                    color: AppColors.accent,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Connections (${_connectionsCount ?? '–'})',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'View connected people, chat or unfriend',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.textMuted,
+                          fontSize: 11.5,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: AppColors.textMuted,
+                ),
+              ],
+            ),
+          ),
         ),
         const SizedBox(height: 20),
         const SectionLabel('Safety & Privacy'),

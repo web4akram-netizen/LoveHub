@@ -3,13 +3,22 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
 import '../../connections/screens/connection_requests_screen.dart';
+import '../../connections/screens/connections_list_screen.dart';
+import '../../notifications/widgets/notification_bell_button.dart';
 import '../utils/chat_repository.dart';
 import '../widgets/chat_skeletons.dart';
 import '../widgets/conversation_tile.dart';
 import 'chat_room_screen.dart';
 
 class ChatsOverviewScreen extends StatefulWidget {
-  const ChatsOverviewScreen({super.key});
+  const ChatsOverviewScreen({
+    super.key,
+    this.onOpenNotifications,
+    this.unreadNotifications = 0,
+  });
+
+  final VoidCallback? onOpenNotifications;
+  final int unreadNotifications;
 
   @override
   State<ChatsOverviewScreen> createState() => _ChatsOverviewScreenState();
@@ -51,6 +60,13 @@ class _ChatsOverviewScreenState extends State<ChatsOverviewScreen> {
     if (mounted) await _load();
   }
 
+  Future<void> _openConnections() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const ConnectionsListScreen()),
+    );
+    if (mounted) await _load();
+  }
+
   Future<void> _openConversation(ConversationSummary conversation) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -80,6 +96,16 @@ class _ChatsOverviewScreenState extends State<ChatsOverviewScreen> {
                 title: 'Chats',
                 padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
                 actions: [
+                  if (widget.onOpenNotifications != null)
+                    NotificationBellButton(
+                      unreadCount: widget.unreadNotifications,
+                      onTap: widget.onOpenNotifications!,
+                    ),
+                  HeaderIconButton(
+                    icon: Icons.people_alt_outlined,
+                    onTap: _openConnections,
+                    tooltip: 'Connections',
+                  ),
                   HeaderIconButton(
                     icon: Icons.person_add_rounded,
                     onTap: _openRequests,

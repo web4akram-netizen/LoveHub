@@ -11,6 +11,8 @@ class FeedPost {
     required this.body,
     required this.imageUrl,
     required this.createdAt,
+    this.likeCount = 0,
+    this.likedByMe = false,
   });
 
   final String id;
@@ -20,11 +22,48 @@ class FeedPost {
   final String body;
   final String imageUrl;
   final DateTime createdAt;
+  final int likeCount;
+  final bool likedByMe;
+
+  FeedPost copyWith({
+    int? likeCount,
+    bool? likedByMe,
+  }) {
+    return FeedPost(
+      id: id,
+      authorId: authorId,
+      authorName: authorName,
+      authorAvatarUrl: authorAvatarUrl,
+      body: body,
+      imageUrl: imageUrl,
+      createdAt: createdAt,
+      likeCount: likeCount ?? this.likeCount,
+      likedByMe: likedByMe ?? this.likedByMe,
+    );
+  }
+}
+
+/// A user who liked a post (shown in the "Who Liked" bottom sheet).
+class PostLiker {
+  const PostLiker({
+    required this.id,
+    required this.fullName,
+    required this.avatarUrl,
+  });
+
+  final String id;
+  final String fullName;
+  final String avatarUrl;
+
+  String get displayName {
+    final name = fullName.trim();
+    return name.isEmpty ? 'LoveHub member' : name;
+  }
 }
 
 /// Feed uses `public.posts` (text + optional image only; no video).
-/// Assumed columns: id, author_id, body, image_url, created_at.
-/// Requires RLS: authenticated select, insert where author_id = auth.uid().
+/// Likes live in `public.post_likes` (post_id, user_id) with RLS respecting
+/// blocks; reads are graceful if migration 010 has not been applied yet.
 class FeedRepository {
   FeedRepository({SupabaseClient? client})
       : _client = client ?? Supabase.instance.client;
@@ -32,6 +71,12 @@ class FeedRepository {
   final SupabaseClient _client;
 
   static const String imageBucket = 'post-images';
+
+  String get _meId {
+    final me = _client.auth.currentUser;
+    if (me == null) throw StateError('Not signed in.');
+    return me.id;
+  }
 
   Future<List<FeedPost>> load() async {
     final me = _client.auth.currentUser;
@@ -63,13 +108,28 @@ class FeedRepository {
     if (visible.isEmpty) return const [];
 
     final authorIds = {for (final row in visible) row['author_id'] as String};
-    final authors = await _client
+    final postIds = {for (final row in visible) row['id'] as String};
+
+    final authorsFuture = _client
         .from('users')
         .select('id, full_name, avatar_url')
         .inFilter('id', authorIds.toList());
+    final likesFuture = _loadLikeRows(postIds);
+
+    final authors = await authorsFuture;
+    final likeRows = await likesFuture;
     final authorsById = {
       for (final author in authors) author['id'] as String: author,
     };
+
+    final likeCounts = <String, int>{};
+    final likedByMe = <String>{};
+    for (final like in likeRows) {
+      final postId = like['post_id'];
+      if (postId is! String) continue;
+      likeCounts[postId] = (likeCounts[postId] ?? 0) + 1;
+      if (like['user_id'] == me.id) likedByMe.add(postId);
+    }
 
     return [
       for (final row in visible)
@@ -83,7 +143,82 @@ class FeedRepository {
           imageUrl: (row['image_url'] as String?) ?? '',
           createdAt:
               DateTime.tryParse(row['created_at'] as String) ?? DateTime.now(),
+          likeCount: likeCounts[row['id'] as String] ?? 0,
+          likedByMe: likedByMe.contains(row['id'] as String),
         ),
+    ];
+  }
+
+  Future<List<Map<String, dynamic>>> _loadLikeRows(Set<String> postIds) async {
+    if (postIds.isEmpty) return const [];
+    try {
+      final rows = await _client
+          .from('post_likes')
+          .select('post_id, user_id')
+          .inFilter('post_id', postIds.toList());
+      return [
+        for (final row in rows) Map<String, dynamic>.from(row),
+      ];
+    } catch (_) {
+      // Likes table may not exist before migration 010 is applied.
+      return const [];
+    }
+  }
+
+  Future<void> likePost(String postId) async {
+    final meId = _meId;
+    try {
+      await _client.from('post_likes').insert({
+        'post_id': postId,
+        'user_id': meId,
+      });
+    } on PostgrestException catch (error) {
+      // Double-tap / duplicate insert is idempotent for the user.
+      if (error.code != '23505') rethrow;
+    }
+  }
+
+  Future<void> unlikePost(String postId) async {
+    final meId = _meId;
+    await _client
+        .from('post_likes')
+        .delete()
+        .eq('post_id', postId)
+        .eq('user_id', meId);
+  }
+
+  Future<List<PostLiker>> loadLikers(String postId) async {
+    final rows = await _client
+        .from('post_likes')
+        .select('user_id')
+        .eq('post_id', postId)
+        .order('created_at', ascending: false);
+    final userIds = <String>[
+      for (final row in rows)
+        if (row['user_id'] is String) row['user_id'] as String,
+    ];
+    if (userIds.isEmpty) return const [];
+
+    final users = await _client
+        .from('users')
+        .select('id, full_name, avatar_url')
+        .inFilter('id', userIds);
+    final usersById = {
+      for (final user in users)
+        if (user['id'] is String)
+          user['id'] as String: Map<String, dynamic>.from(user),
+    };
+
+    return [
+      for (final userId in userIds)
+        if (usersById[userId] != null)
+          PostLiker(
+            id: userId,
+            fullName:
+                (usersById[userId]!['full_name'] as String?)?.trim() ?? '',
+            avatarUrl:
+                (usersById[userId]!['avatar_url'] as String?) ?? '',
+          ),
     ];
   }
 
