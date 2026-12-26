@@ -41,6 +41,14 @@ jobs:
           RES="android/app/src/main/res"
           mkdir -p "$RES"
           cp -R assets/branding/android/. "$RES/"
+          # The notification status-bar icon is loaded by resource name at
+          # runtime, so resource shrinking cannot see it. Keep it explicitly.
+          mkdir -p "$RES/raw"
+          cat > "$RES/raw/keep.xml" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources xmlns:tools="http://schemas.android.com/tools"
+              tools:keep="@drawable/ic_stat_lovehub" />
+          XML
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
             sed -i 's/android:label="[^"]*"/android:label="LoveHub"/' "$MANIFEST"
