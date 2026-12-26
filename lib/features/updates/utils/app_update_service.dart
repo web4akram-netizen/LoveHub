@@ -161,6 +161,15 @@ class _UpdateAvailableDialog extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
+            const SizedBox(height: 4),
+            Text(
+              'Download file: LoveHub-v${info.latestVersion}.apk',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: AppColors.textMuted,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
             if (notes.isNotEmpty) ...[
               const SizedBox(height: 12),
               Container(

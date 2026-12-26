@@ -19,6 +19,8 @@ class ConversationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final name = conversation.otherUserName;
+    final hasLastMessage = conversation.lastMessageBody.isNotEmpty;
+    final unreadCount = conversation.unreadCount;
 
     return GlassCard(
       margin: const EdgeInsets.only(bottom: 12),
@@ -62,6 +64,9 @@ class ConversationTile extends StatelessWidget {
                             ? AppColors.accent
                             : AppColors.textMuted,
                         fontSize: 11,
+                        fontWeight: conversation.unread
+                            ? FontWeight.w700
+                            : FontWeight.w500,
                       ),
                     ),
                   ],
@@ -69,25 +74,28 @@ class ConversationTile extends StatelessWidget {
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    if (conversation.lastSenderIsMe &&
-                        conversation.lastMessageBody.isNotEmpty) ...[
-                      const Icon(
-                        Icons.done_all_rounded,
+                    if (conversation.lastSenderIsMe && hasLastMessage) ...[
+                      Icon(
+                        conversation.lastMessageRead
+                            ? Icons.done_all_rounded
+                            : Icons.done_rounded,
                         size: 14,
-                        color: AppColors.primaryLight,
+                        color: conversation.lastMessageRead
+                            ? AppColors.accent
+                            : AppColors.textMuted,
                       ),
                       const SizedBox(width: 4),
                     ],
                     Expanded(
                       child: Text(
-                        conversation.lastMessageBody.isEmpty
-                            ? 'No messages yet — say hello'
-                            : conversation.lastMessageBody,
+                        hasLastMessage
+                            ? conversation.lastMessageBody
+                            : 'No messages yet — say hello',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: conversation.unread
-                              ? AppColors.textPrimary.withOpacity(0.92)
+                              ? AppColors.textPrimary.withOpacity(0.94)
                               : AppColors.textSecondary.withOpacity(0.82),
                           fontWeight: conversation.unread
                               ? FontWeight.w600
@@ -96,20 +104,55 @@ class ConversationTile extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (conversation.unread) ...[
+                    if (conversation.lastSenderIsMe &&
+                        hasLastMessage &&
+                        unreadCount == 0) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        conversation.lastMessageRead ? 'Read' : 'Sent',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: conversation.lastMessageRead
+                              ? AppColors.accent
+                              : AppColors.textMuted,
+                          fontSize: 10,
+                          fontWeight: conversation.lastMessageRead
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                    if (unreadCount > 0) ...[
                       const SizedBox(width: 8),
                       Container(
-                        width: 10,
-                        height: 10,
+                        constraints: const BoxConstraints(
+                          minWidth: 22,
+                          minHeight: 22,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        alignment: Alignment.center,
                         decoration: BoxDecoration(
                           gradient: AppGradients.primarySoft,
-                          shape: BoxShape.circle,
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.45),
+                            width: 1,
+                          ),
                           boxShadow: [
                             BoxShadow(
-                              color: AppColors.primary.withOpacity(0.5),
-                              blurRadius: 8,
+                              color: AppColors.primary.withOpacity(0.45),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
                             ),
                           ],
+                        ),
+                        child: Text(
+                          unreadCount > 99 ? '99+' : '$unreadCount',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            height: 1.05,
+                          ),
                         ),
                       ),
                     ],

@@ -12,6 +12,7 @@ import 'features/auth/screens/email_otp_screen.dart';
 import 'features/auth/screens/welcome_screen.dart';
 import 'features/chat/screens/chat_room_screen.dart';
 import 'features/chat/screens/chats_overview_screen.dart';
+import 'features/chat/utils/chat_repository.dart';
 import 'features/discover/screens/discover_screen.dart';
 import 'features/discover/utils/discover_repository.dart';
 import 'features/feed/screens/feed_screen.dart';
@@ -93,12 +94,18 @@ class _ReadyShell extends StatefulWidget {
 
 class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
   final _notificationRepo = NotificationRepository();
+  final _chatRepo = ChatRepository();
   int _index = 0;
   Timer? _heartbeat;
   Timer? _notificationPoll;
+  Timer? _chatPoll;
   bool _foreground = true;
   bool _pollingNotifications = false;
+  bool _pollingChat = false;
+  bool _chatBaselineReady = false;
+  String? _alertedMessageId;
   int _unreadNotifications = 0;
+  int _unreadMessages = 0;
   final Set<String> _alertedNotificationIds = <String>{};
 
   @override
@@ -107,8 +114,10 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _startHeartbeat();
     _startNotificationPolling();
+    _startChatPolling();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_pollNotifications());
+      if (mounted) unawaited(_pollChatSummary());
       if (mounted) unawaited(AppUpdateService.checkOnColdStart(context));
     });
   }
@@ -118,6 +127,8 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
     _stopHeartbeat();
     _notificationPoll?.cancel();
     _notificationPoll = null;
+    _chatPoll?.cancel();
+    _chatPoll = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -127,10 +138,14 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _foreground = true;
       _startHeartbeat();
+      _startChatPolling();
       unawaited(_pollNotifications());
+      unawaited(_pollChatSummary());
     } else {
       _foreground = false;
       _stopHeartbeat();
+      _chatPoll?.cancel();
+      _chatPoll = null;
     }
   }
 
@@ -139,6 +154,132 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
       const Duration(seconds: 15),
       (_) => unawaited(_pollNotifications()),
     );
+  }
+
+  void _startChatPolling() {
+    if (!_foreground) return;
+    _chatPoll ??= Timer.periodic(
+      const Duration(seconds: 6),
+      (_) => unawaited(_pollChatSummary()),
+    );
+  }
+
+  Future<void> _pollChatSummary() async {
+    if (_pollingChat) return;
+    final me = Supabase.instance.client.auth.currentUser;
+    if (me == null) return;
+    _pollingChat = true;
+    try {
+      final summary = await _chatRepo.loadChatSummary();
+      if (!mounted) return;
+      if (summary.totalUnread != _unreadMessages) {
+        setState(() => _unreadMessages = summary.totalUnread);
+      }
+      final latest = summary.latestUnread;
+      if (!_chatBaselineReady) {
+        _chatBaselineReady = true;
+        _alertedMessageId = latest?.id;
+        return;
+      }
+      if (latest == null) {
+        _alertedMessageId = null;
+        return;
+      }
+      if (latest.id == _alertedMessageId) return;
+      _alertedMessageId = latest.id;
+      final routeIsCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+      if (_foreground && routeIsCurrent) {
+        _showIncomingMessageBanner(latest);
+      }
+      unawaited(_pollNotifications());
+    } catch (_) {
+      // Polling is best-effort; transient/offline errors are ignored.
+    } finally {
+      _pollingChat = false;
+    }
+  }
+
+  void _showIncomingMessageBanner(LatestUnreadMessage latest) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    final count = latest.unreadCount;
+    final title = count > 1
+        ? '${latest.senderName} • $count new messages'
+        : 'New message from ${latest.senderName}';
+    final previewText = latest.body.trim();
+    final preview = previewText.isEmpty
+        ? 'Sent you a message'
+        : previewText;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.surfaceHigh,
+          elevation: 10,
+          duration: const Duration(seconds: 6),
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+          padding: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: AppColors.primary.withOpacity(0.4)),
+          ),
+          content: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+            child: Row(
+              children: [
+                AvatarCircle(
+                  name: latest.senderName,
+                  imageUrl: latest.senderAvatarUrl,
+                  radius: 19,
+                  showRing: true,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        preview,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          action: SnackBarAction(
+            label: 'Open',
+            textColor: AppColors.accent,
+            onPressed: () {
+              _openChat(
+                conversationId: latest.conversationId,
+                userId: latest.otherUserId,
+                userName: latest.senderName,
+                userAvatarUrl: latest.senderAvatarUrl,
+              );
+            },
+          ),
+        ),
+      );
   }
 
   Future<void> _pollNotifications() async {
@@ -251,19 +392,25 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
   }
 
   void _openChat({
+    String? conversationId,
     required String userId,
     required String userName,
     String userAvatarUrl = '',
   }) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ChatRoomScreen(
-          otherUserId: userId,
-          otherUserName: userName,
-          otherUserAvatarUrl: userAvatarUrl,
-        ),
-      ),
-    );
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => ChatRoomScreen(
+              conversationId: conversationId,
+              otherUserId: userId,
+              otherUserName: userName,
+              otherUserAvatarUrl: userAvatarUrl,
+            ),
+          ),
+        )
+        .then((_) {
+      if (mounted) unawaited(_pollChatSummary());
+    });
   }
 
   void _openChatWith(NearbyUser user) {
@@ -294,6 +441,10 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
       ChatsOverviewScreen(
         onOpenNotifications: _openNotifications,
         unreadNotifications: _unreadNotifications,
+        onUnreadChanged: (count) {
+          if (!mounted || count == _unreadMessages) return;
+          setState(() => _unreadMessages = count);
+        },
       ),
       MyProfileSettingsScreen(
         onOpenNotifications: _openNotifications,
@@ -306,16 +457,26 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
       body: IndexedStack(index: _index, children: tabs),
       bottomNavigationBar: _LoveHubBottomNav(
         index: _index,
-        onChanged: (index) => setState(() => _index = index),
+        unreadMessages: _unreadMessages,
+        onChanged: (index) {
+          if (index == _index) return;
+          setState(() => _index = index);
+          if (index == 2) unawaited(_pollChatSummary());
+        },
       ),
     );
   }
 }
 
 class _LoveHubBottomNav extends StatelessWidget {
-  const _LoveHubBottomNav({required this.index, required this.onChanged});
+  const _LoveHubBottomNav({
+    required this.index,
+    required this.unreadMessages,
+    required this.onChanged,
+  });
 
   final int index;
+  final int unreadMessages;
   final ValueChanged<int> onChanged;
 
   static const _items = <({IconData icon, IconData activeIcon, String label})>[
@@ -343,49 +504,93 @@ class _LoveHubBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF1E141A), Color(0xFF140D11)],
-        ),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-        border: Border(
-          top: BorderSide(color: AppColors.primary.withOpacity(0.22), width: 1),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.5),
-            blurRadius: 24,
-            offset: const Offset(0, -10),
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+      child: Container(
+        height: 66,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF23161E), Color(0xFF150D12)],
           ),
-          BoxShadow(
-            color: AppColors.primary.withOpacity(0.10),
-            blurRadius: 22,
-            spreadRadius: -8,
-            offset: const Offset(0, -4),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 68,
-          child: Row(
-            children: [
-              for (var i = 0; i < _items.length; i++)
-                Expanded(
-                  child: _BottomNavItem(
-                    item: _items[i],
-                    selected: i == index,
-                    onTap: () {
-                      unawaited(HapticFeedback.selectionClick());
-                      onChanged(i);
-                    },
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(color: Colors.white.withOpacity(0.07)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.55),
+              blurRadius: 26,
+              offset: const Offset(0, 10),
+            ),
+            BoxShadow(
+              color: AppColors.primary.withOpacity(0.10),
+              blurRadius: 30,
+              spreadRadius: -10,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(26),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final itemWidth = constraints.maxWidth / _items.length;
+              return Stack(
+                children: [
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    left: itemWidth * index + 5,
+                    top: 6,
+                    bottom: 6,
+                    width: itemWidth - 10,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            AppColors.primary.withOpacity(0.34),
+                            AppColors.primaryDeep.withOpacity(0.26),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: AppColors.accent.withOpacity(0.40),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.primary.withOpacity(0.30),
+                            blurRadius: 16,
+                            spreadRadius: -2,
+                            offset: const Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-            ],
+                  Row(
+                    children: [
+                      for (var i = 0; i < _items.length; i++)
+                        Expanded(
+                          child: _BottomNavItem(
+                            item: _items[i],
+                            selected: i == index,
+                            badgeCount: i == 2 ? unreadMessages : 0,
+                            onTap: () {
+                              if (i != index) {
+                                unawaited(HapticFeedback.selectionClick());
+                              }
+                              onChanged(i);
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -397,11 +602,13 @@ class _BottomNavItem extends StatefulWidget {
   const _BottomNavItem({
     required this.item,
     required this.selected,
+    required this.badgeCount,
     required this.onTap,
   });
 
   final ({IconData icon, IconData activeIcon, String label}) item;
   final bool selected;
+  final int badgeCount;
   final VoidCallback onTap;
 
   @override
@@ -411,111 +618,127 @@ class _BottomNavItem extends StatefulWidget {
 class _BottomNavItemState extends State<_BottomNavItem> {
   bool _pressed = false;
 
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
   @override
   Widget build(BuildContext context) {
     final selected = widget.selected;
     final item = widget.item;
+    final badge = widget.badgeCount;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
       onTap: widget.onTap,
       child: AnimatedScale(
-        scale: _pressed ? 0.9 : (selected ? 1.0 : 0.96),
-        duration: const Duration(milliseconds: 180),
+        scale: _pressed ? 0.92 : 1.0,
+        duration: const Duration(milliseconds: 110),
         curve: Curves.easeOutCubic,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOutCubic,
-              width: selected ? 58 : 44,
-              height: 34,
-              decoration: BoxDecoration(
-                gradient: selected ? AppGradients.primarySoft : null,
-                color: selected
-                    ? null
-                    : AppColors.surfaceHigh.withOpacity(0.45),
-                borderRadius: BorderRadius.circular(AppRadius.pill),
-                border: Border.all(
-                  color: selected
-                      ? Colors.transparent
-                      : AppColors.border.withOpacity(0.7),
-                ),
-                boxShadow: selected
-                    ? [
-                        BoxShadow(
-                          color: AppColors.primary.withOpacity(0.45),
-                          blurRadius: 16,
-                          spreadRadius: -2,
-                          offset: const Offset(0, 4),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AnimatedScale(
+                  scale: selected ? 1.05 : 1.0,
+                  duration: const Duration(milliseconds: 170),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 160),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeIn,
+                    transitionBuilder: (child, animation) {
+                      return FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(
+                          scale: Tween<double>(begin: 0.86, end: 1.0)
+                              .animate(animation),
+                          child: child,
                         ),
-                      ]
-                    : const [],
-              ),
-              child: Center(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 260),
-                  switchInCurve: Curves.easeOutBack,
-                  switchOutCurve: Curves.easeIn,
-                  transitionBuilder: (child, animation) {
-                    return FadeTransition(
-                      opacity: animation,
-                      child: ScaleTransition(
-                        scale: Tween<double>(begin: 0.72, end: 1.0)
-                            .animate(animation),
-                        child: child,
-                      ),
-                    );
-                  },
-                  child: Icon(
-                    selected ? item.activeIcon : item.icon,
-                    key: ValueKey<bool>(selected),
-                    size: 21,
-                    color: selected ? Colors.white : AppColors.textMuted,
+                      );
+                    },
+                    child: Icon(
+                      selected ? item.activeIcon : item.icon,
+                      key: ValueKey<bool>(selected),
+                      size: 21.5,
+                      color: selected ? Colors.white : AppColors.textMuted,
+                    ),
                   ),
                 ),
-              ),
+                if (badge > 0)
+                  Positioned(
+                    top: -7,
+                    right: -13,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 160),
+                      switchInCurve: Curves.easeOutCubic,
+                      transitionBuilder: (child, animation) {
+                        return ScaleTransition(
+                          scale: Tween<double>(begin: 0.7, end: 1.0)
+                              .animate(animation),
+                          child: FadeTransition(
+                            opacity: animation,
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: Container(
+                        key: ValueKey<String>('$badge'),
+                        constraints: const BoxConstraints(
+                          minWidth: 18,
+                          minHeight: 18,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          gradient: AppGradients.primarySoft,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.9),
+                            width: 1.3,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.35),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Text(
+                          badge > 99 ? '99+' : '$badge',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            height: 1.0,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 4),
             AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 260),
+              duration: const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
               style: TextStyle(
-                fontSize: 10.5,
+                fontSize: 10,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? AppColors.primaryLight : AppColors.textMuted,
-                letterSpacing: selected ? 0.25 : 0.1,
-                height: 1.1,
+                color: selected ? Colors.white : AppColors.textMuted,
+                letterSpacing: selected ? 0.2 : 0.1,
+                height: 1.05,
               ),
               child: Text(
                 item.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(height: 3),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOutBack,
-              width: selected ? 16 : 4,
-              height: 3,
-              decoration: BoxDecoration(
-                color: selected
-                    ? AppColors.primaryLight
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(AppRadius.pill),
-                boxShadow: selected
-                    ? [
-                        BoxShadow(
-                          color: AppColors.primary.withOpacity(0.55),
-                          blurRadius: 8,
-                          spreadRadius: 1,
-                        ),
-                      ]
-                    : const [],
               ),
             ),
           ],

@@ -8,8 +8,8 @@ import '../../../core/widgets/lovehub_widgets.dart';
 import '../../connections/utils/connection_repository.dart';
 import '../../connections/widgets/connection_action_bar.dart';
 import '../../profile/screens/user_profile_screen.dart';
-import '../utils/chat_repository.dart';
 import '../utils/chat_read_store.dart';
+import '../utils/chat_repository.dart';
 import '../widgets/chat_skeletons.dart';
 import '../widgets/message_bubble.dart';
 
@@ -51,7 +51,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   _LockReason? _lock;
   bool _lastSenderIsMe = false;
   int _unrepliedStreak = 0;
-  String? _lastMarkedMessageId;
+  bool _markingRead = false;
   ConnectionStatus _connectionStatus = ConnectionStatus.none;
   bool _connectionBusy = false;
   Timer? _poll;
@@ -158,8 +158,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         }
       });
 
-      _markReadIfNeeded(convId);
       _scrollToBottom();
+      if (_meId != null) {
+        unawaited(_markIncomingRead(convId, messages));
+      }
     } catch (_) {
       if (!mounted) return;
       if (!silent) {
@@ -173,12 +175,35 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  Future<void> _markReadIfNeeded(String convId) async {
-    if (_messages.isEmpty) return;
-    final lastId = _messages.last.id;
-    if (lastId == _lastMarkedMessageId) return;
-    _lastMarkedMessageId = lastId;
-    await _readStore.markRead(convId);
+  Future<void> _markIncomingRead(
+    String convId,
+    List<ChatMessage> messages,
+  ) async {
+    if (_markingRead) return;
+    final hasIncomingUnread = messages.any(
+      (message) => message.senderId != _meId && message.readAt == null,
+    );
+    if (!hasIncomingUnread) return;
+    _markingRead = true;
+    try {
+      final readAt = DateTime.now();
+      await _readStore.markRead(convId);
+      final updated = await _repo.markConversationRead(convId);
+      if (!mounted || updated <= 0) return;
+      setState(() {
+        _messages = [
+          for (final message in _messages)
+            if (message.senderId != _meId && message.readAt == null)
+              message.copyWith(readAt: readAt)
+            else
+              message,
+        ];
+      });
+    } catch (_) {
+      // Best-effort: the next poll retries marking incoming messages read.
+    } finally {
+      _markingRead = false;
+    }
   }
 
   void _scrollToBottom() {

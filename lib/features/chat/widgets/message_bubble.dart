@@ -18,6 +18,7 @@ class MessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final onBubble = isMine ? Colors.white : AppColors.textPrimary;
+    final isRead = message.readAt != null;
 
     return Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
@@ -62,12 +63,34 @@ class MessageBubble extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 3),
-            Text(
-              chatClock(message.createdAt),
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: onBubble.withOpacity(0.7),
-                fontSize: 9.5,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  chatClock(message.createdAt),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: onBubble.withOpacity(0.7),
+                    fontSize: 9.5,
+                  ),
+                ),
+                if (isMine) ...[
+                  const SizedBox(width: 5),
+                  Icon(
+                    isRead ? Icons.done_all_rounded : Icons.done_rounded,
+                    size: 13,
+                    color: Colors.white.withOpacity(isRead ? 0.95 : 0.68),
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    isRead ? 'Read' : 'Sent',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: Colors.white.withOpacity(isRead ? 0.95 : 0.68),
+                      fontSize: 9.5,
+                      fontWeight: isRead ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
         ),

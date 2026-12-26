@@ -237,7 +237,10 @@ jobs:
 
       - name: Build release APK
         run: |
+          # Build a mobile fat APK (arm64 + arm32) so it covers real phones
+          # and stays small enough for public update hosting.
           flutter build apk --release \
+            --target-platform android-arm,android-arm64 \
             --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
             --dart-define=SUPABASE_PUBLISHABLE_KEY="${{ secrets.SUPABASE_PUBLISHABLE_KEY }}"
 
@@ -251,12 +254,15 @@ jobs:
             echo "APK not found at $APK" >&2
             exit 1
           fi
+          VERSION="$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml | head -n 1)"
+          NAMED="LoveHub-v${VERSION}.apk"
+          cp "$APK" "$NAMED"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$TAG" "$NAMED" --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG" "$APK" \
+            gh release create "$TAG" "$NAMED" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "LoveHub APK (build ${GITHUB_RUN_NUMBER})" \
-              --notes "Automated release APK from workflow run ${GITHUB_RUN_NUMBER} (${GITHUB_SHA})."
+              --title "LoveHub v${VERSION} (build ${GITHUB_RUN_NUMBER})" \
+              --notes "LoveHub v${VERSION} APK from workflow run ${GITHUB_RUN_NUMBER} (${GITHUB_SHA})."
           fi
