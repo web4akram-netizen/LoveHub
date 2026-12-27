@@ -89,14 +89,6 @@ class _EmailOtpScreenState extends State<EmailOtpScreen>
     return '$m:$s';
   }
 
-  Future<void> _markEmailVerified(String userId) async {
-    // Best-effort sync with app-level flag used by AuthGuard.
-    // Server-side RLS should allow users to update only their own row.
-    await Supabase.instance.client
-        .from('users')
-        .update({'is_email_verified': true}).eq('id', userId);
-  }
-
   Future<void> _ensureUserRow(User user) async {
     final client = Supabase.instance.client;
     final existing =
@@ -134,7 +126,6 @@ class _EmailOtpScreenState extends State<EmailOtpScreen>
       if (user != null) {
         try {
           await _ensureUserRow(user);
-          await _markEmailVerified(user.id);
         } catch (_) {
           // Non-blocking: session is verified; profile row can be handled later.
         }

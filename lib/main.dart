@@ -124,8 +124,13 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
   static int _lastMainTab = 0;
   late int _index = _lastMainTab;
   Timer? _heartbeat;
-  Timer? _notificationPoll;
-  Timer? _chatPoll;
+  Timer? _notificationFallbackPoll;
+  Timer? _chatFallbackPoll;
+  Timer? _notificationDebounce;
+  Timer? _chatDebounce;
+  RealtimeChannel? _notificationsChannel;
+  RealtimeChannel? _chatChannel;
+  int _channelSerial = 0;
   bool _foreground = true;
   bool _pollingNotifications = false;
   bool _pollingChat = false;
@@ -140,8 +145,8 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _startHeartbeat();
-    _startNotificationPolling();
-    _startChatPolling();
+    _startRealtime();
+    _startFallbackPolling();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_pollNotifications());
       if (mounted) unawaited(_pollChatSummary());
@@ -152,10 +157,13 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     _stopHeartbeat();
-    _notificationPoll?.cancel();
-    _notificationPoll = null;
-    _chatPoll?.cancel();
-    _chatPoll = null;
+    _stopRealtime();
+    _notificationFallbackPoll?.cancel();
+    _notificationFallbackPoll = null;
+    _chatFallbackPoll?.cancel();
+    _chatFallbackPoll = null;
+    _notificationDebounce?.cancel();
+    _chatDebounce?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -165,30 +173,124 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _foreground = true;
       _startHeartbeat();
-      _startChatPolling();
+      _startRealtime();
+      _startFallbackPolling();
       unawaited(_pollNotifications());
       unawaited(_pollChatSummary());
     } else {
       _foreground = false;
       _stopHeartbeat();
-      _chatPoll?.cancel();
-      _chatPoll = null;
+      _stopRealtime();
+      _notificationFallbackPoll?.cancel();
+      _notificationFallbackPoll = null;
+      _chatFallbackPoll?.cancel();
+      _chatFallbackPoll = null;
+      _notificationDebounce?.cancel();
+      _notificationDebounce = null;
+      _chatDebounce?.cancel();
+      _chatDebounce = null;
     }
   }
 
-  void _startNotificationPolling() {
-    _notificationPoll ??= Timer.periodic(
-      const Duration(seconds: 15),
-      (_) => unawaited(_pollNotifications()),
+  /// Low-frequency, foreground-only safety polling. Realtime is the primary
+  /// update path; this fallback only runs while the app is visible.
+  void _startFallbackPolling() {
+    if (!_foreground) return;
+    _notificationFallbackPoll ??= Timer.periodic(
+      const Duration(seconds: 45),
+      (_) {
+        if (_foreground) unawaited(_pollNotifications());
+      },
+    );
+    _chatFallbackPoll ??= Timer.periodic(
+      const Duration(seconds: 45),
+      (_) {
+        if (_foreground) unawaited(_pollChatSummary());
+      },
     );
   }
 
-  void _startChatPolling() {
-    if (!_foreground) return;
-    _chatPoll ??= Timer.periodic(
-      const Duration(seconds: 6),
-      (_) => unawaited(_pollChatSummary()),
+  void _startRealtime() {
+    if (!_foreground || _notificationsChannel != null || _chatChannel != null) {
+      return;
+    }
+    final me = Supabase.instance.client.auth.currentUser;
+    if (me == null) return;
+    final client = Supabase.instance.client;
+    _channelSerial += 1;
+    final serial = _channelSerial;
+
+    final notifications = client.channel(
+      'lovehub_main_notifications_${me.id}_$serial',
     );
+    notifications.onPostgresChanges(
+      event: PostgresChangeEvent.all,
+      schema: 'public',
+      table: 'notifications',
+      filter: PostgresChangeFilter(
+        type: PostgresChangeFilterType.eq,
+        column: 'user_id',
+        value: me.id,
+      ),
+      callback: (_) => _scheduleNotificationsRefresh(),
+    );
+    notifications.subscribe((status, error) {
+      if (!mounted) return;
+      if (status == RealtimeSubscribeStatus.channelError ||
+          status == RealtimeSubscribeStatus.timedOut) {
+        if (_foreground) unawaited(_pollNotifications());
+      }
+    });
+    _notificationsChannel = notifications;
+
+    final chat = client.channel('lovehub_main_chat_${me.id}_$serial');
+    chat
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'messages',
+          callback: (_) => _scheduleChatRefresh(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'conversations',
+          callback: (_) => _scheduleChatRefresh(),
+        );
+    chat.subscribe((status, error) {
+      if (!mounted) return;
+      if (status == RealtimeSubscribeStatus.channelError ||
+          status == RealtimeSubscribeStatus.timedOut) {
+        if (_foreground) unawaited(_pollChatSummary());
+      }
+    });
+    _chatChannel = chat;
+  }
+
+  void _stopRealtime() {
+    final client = Supabase.instance.client;
+    final notifications = _notificationsChannel;
+    _notificationsChannel = null;
+    if (notifications != null) unawaited(client.removeChannel(notifications));
+    final chat = _chatChannel;
+    _chatChannel = null;
+    if (chat != null) unawaited(client.removeChannel(chat));
+  }
+
+  void _scheduleNotificationsRefresh() {
+    if (!_foreground || !mounted) return;
+    _notificationDebounce?.cancel();
+    _notificationDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (mounted && _foreground) unawaited(_pollNotifications());
+    });
+  }
+
+  void _scheduleChatRefresh() {
+    if (!_foreground || !mounted) return;
+    _chatDebounce?.cancel();
+    _chatDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (mounted && _foreground) unawaited(_pollChatSummary());
+    });
   }
 
   Future<void> _pollChatSummary() async {
@@ -315,15 +417,15 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
     if (me == null) return;
     _pollingNotifications = true;
     try {
-      final items = await _notificationRepo.loadNotifications(limit: 60);
+      final snapshot = await _notificationRepo.loadUnreadSnapshot();
       if (!mounted) return;
-      final unread = items.where((item) => !item.isRead).length;
+      final unread = snapshot.unreadCount;
       if (unread != _unreadNotifications) {
         setState(() => _unreadNotifications = unread);
       }
-      await _showTrayAlerts(me.id, items);
+      await _showTrayAlerts(me.id, snapshot.items);
     } catch (_) {
-      // Polling is best-effort; transient/offline errors are ignored.
+      // Best-effort; transient/offline errors are ignored.
     } finally {
       _pollingNotifications = false;
     }
@@ -436,7 +538,7 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
           ),
         )
         .then((_) {
-      if (mounted) unawaited(_pollChatSummary());
+      if (mounted) _scheduleChatRefresh();
     });
   }
 

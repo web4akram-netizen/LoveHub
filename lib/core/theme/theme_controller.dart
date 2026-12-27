@@ -65,58 +65,70 @@ class ThemeController extends ChangeNotifier {
   /// Applies a color theme. Already chosen font, chat background and taskbar
   /// icon overrides are kept; aspects without an override follow the new
   /// theme preset.
-  Future<void> select(String themeId) async {
+  Future<bool> select(String themeId) async {
     final next = LoveHubThemes.byId(themeId);
-    if (next.id == _theme.id) return;
+    if (next.id == _theme.id) return true;
     _theme = next;
     _applyPalette(next);
     notifyListeners();
-    await _write((prefs) => prefs.setString(_themeKey, next.id));
+    return _write((prefs) => prefs.setString(_themeKey, next.id));
   }
 
-  Future<void> selectFont(String fontId) async {
+  Future<bool> selectFont(String fontId) async {
     final next = LoveHubFonts.byId(fontId);
-    if (font.id == next.id) return;
+    if (_fontOverrideId == next.id) return true;
     _fontOverrideId = next.id;
     notifyListeners();
-    await _write((prefs) => prefs.setString(_fontKey, next.id));
+    return _write((prefs) => prefs.setString(_fontKey, next.id));
   }
 
-  Future<void> useThemeFont() async {
-    if (_fontOverrideId == null) return;
+  Future<bool> useThemeFont() async {
+    if (_fontOverrideId == null) return true;
     _fontOverrideId = null;
     notifyListeners();
-    await _write((prefs) => prefs.remove(_fontKey));
+    return _write((prefs) => prefs.remove(_fontKey));
   }
 
-  Future<void> selectChatBackground(String backgroundId) async {
+  Future<bool> selectChatBackground(String backgroundId) async {
     final next = LoveHubChatBackgrounds.byId(backgroundId);
-    if (chatBackgroundSpec.id == next.id) return;
+    if (_chatBackgroundOverrideId == next.id) return true;
     _chatBackgroundOverrideId = next.id;
     notifyListeners();
-    await _write((prefs) => prefs.setString(_chatBackgroundKey, next.id));
+    return _write((prefs) => prefs.setString(_chatBackgroundKey, next.id));
   }
 
-  Future<void> useThemeChatBackground() async {
-    if (_chatBackgroundOverrideId == null) return;
+  Future<bool> useThemeChatBackground() async {
+    if (_chatBackgroundOverrideId == null) return true;
     _chatBackgroundOverrideId = null;
     notifyListeners();
-    await _write((prefs) => prefs.remove(_chatBackgroundKey));
+    return _write((prefs) => prefs.remove(_chatBackgroundKey));
   }
 
-  Future<void> selectIconPack(String packId) async {
+  Future<bool> selectIconPack(String packId) async {
     final next = LoveHubIconPackCatalog.byId(packId);
-    if (iconPack.id == next.id) return;
+    if (_iconPackOverrideId == next.id) return true;
     _iconPackOverrideId = next.id;
     notifyListeners();
-    await _write((prefs) => prefs.setString(_taskbarIconsKey, next.id));
+    return _write((prefs) => prefs.setString(_taskbarIconsKey, next.id));
   }
 
-  Future<void> useThemeIconPack() async {
-    if (_iconPackOverrideId == null) return;
+  Future<bool> useThemeIconPack() async {
+    if (_iconPackOverrideId == null) return true;
     _iconPackOverrideId = null;
     notifyListeners();
-    await _write((prefs) => prefs.remove(_taskbarIconsKey));
+    return _write((prefs) => prefs.remove(_taskbarIconsKey));
+  }
+
+  /// Test-only reset that reloads state from the mocked preference store.
+  @visibleForTesting
+  Future<void> reloadForTesting() async {
+    _loaded = false;
+    _theme = LoveHubThemes.defaultTheme;
+    _fontOverrideId = null;
+    _chatBackgroundOverrideId = null;
+    _iconPackOverrideId = null;
+    _applyPalette(_theme);
+    await load();
   }
 
   static String? _validFontId(String? id) {
@@ -135,18 +147,18 @@ class ThemeController extends ChangeNotifier {
   }
 
   void _applyPalette(LoveHubThemeSpec spec) {
-    ThemeControllerData.activeId = spec.id;
     AppColors.activatePalette(spec.palette);
   }
 
-  Future<void> _write(
-    Future<void> Function(SharedPreferences prefs) action,
+  Future<bool> _write(
+    Future<bool> Function(SharedPreferences prefs) action,
   ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await action(prefs);
+      return await action(prefs);
     } catch (_) {
       // The appearance still applies for this session if storage is unavailable.
+      return false;
     }
   }
 }

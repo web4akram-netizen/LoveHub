@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/storage/storage_utils.dart';
 import '../../profile/utils/profile_details.dart';
 
 /// Storage bucket expected to exist in Supabase (public read, owner write).
@@ -21,19 +22,29 @@ class OnboardingRepository {
   }) async {
     final ext = fileExtension.toLowerCase().replaceAll('.', '');
     final safeExt = ext.isEmpty ? 'jpg' : ext;
-    final path = '$userId/avatar.$safeExt';
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final path = '$userId/avatar_$stamp.$safeExt';
 
     await _client.storage.from(avatarBucket).uploadBinary(
           path,
           bytes,
           fileOptions: FileOptions(
-            upsert: true,
+            upsert: false,
             cacheControl: '3600',
             contentType: _contentType(safeExt),
           ),
         );
 
     return _client.storage.from(avatarBucket).getPublicUrl(path);
+  }
+
+  Future<void> deleteAvatarUrl(String avatarUrl) async {
+    await removeStorageObjectByUrl(
+      _client,
+      avatarBucket,
+      avatarUrl,
+      ownerPrefix: _client.auth.currentUser?.id ?? '',
+    );
   }
 
   Future<void> saveProfile({

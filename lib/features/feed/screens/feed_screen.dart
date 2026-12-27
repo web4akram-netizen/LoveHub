@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -8,6 +10,7 @@ import '../../profile/utils/profile_repository.dart';
 import '../utils/feed_repository.dart';
 import '../widgets/compose_post_sheet.dart';
 import '../widgets/feed_skeleton.dart';
+import '../widgets/pagination_footer.dart';
 import '../widgets/post_card.dart';
 
 /// Called when the user wants to open a DM from a post.
@@ -35,8 +38,15 @@ class FeedScreen extends StatefulWidget {
 
 class _FeedScreenState extends State<FeedScreen> {
   final _repo = FeedRepository();
+  final _scrollController = ScrollController();
   List<FeedPost>? _posts;
   bool _loading = true;
+  bool _loadingMore = false;
+  bool _hasMore = false;
+  String? _loadMoreError;
+  DateTime? _nextBeforeCreatedAt;
+  String? _nextBeforeId;
+  int _pageToken = 0;
   String? _error;
   bool _posting = false;
   String _myName = '';
@@ -45,8 +55,38 @@ class _FeedScreenState extends State<FeedScreen> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     _load();
     _loadMe();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    if (_loadMoreError != null) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 320) {
+      unawaited(_loadMore());
+    }
+  }
+
+  void _scheduleFillCheck() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      if (!_hasMore || _loading || _loadingMore || _loadMoreError != null) {
+        return;
+      }
+      final position = _scrollController.position;
+      if (position.pixels >= position.maxScrollExtent - 320) {
+        unawaited(_loadMore());
+      }
+    });
   }
 
   Future<void> _loadMe() async {
@@ -63,20 +103,85 @@ class _FeedScreenState extends State<FeedScreen> {
   }
 
   Future<void> _load() async {
+    final token = ++_pageToken;
+    _loadingMore = false;
     setState(() {
       _loading = true;
       _error = null;
+      _loadMoreError = null;
     });
     try {
-      final posts = await _repo.load();
-      if (!mounted) return;
-      setState(() => _posts = posts);
+      final page = await _repo.loadPage();
+      if (!mounted || token != _pageToken) return;
+      setState(() {
+        _posts = page.posts;
+        _hasMore = page.hasMore;
+        _nextBeforeCreatedAt = page.nextBeforeCreatedAt;
+        _nextBeforeId = page.nextBeforeId;
+      });
+      _scheduleFillCheck();
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || token != _pageToken) return;
       setState(() => _error = 'Could not load the feed. Pull to retry.');
+      if (_posts != null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Could not refresh the feed. Please retry.'),
+            ),
+          );
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && token == _pageToken) {
+        setState(() => _loading = false);
+      }
     }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || _loadingMore || !_hasMore) return;
+    final cursorCreatedAt = _nextBeforeCreatedAt;
+    final cursorId = _nextBeforeId;
+    if (cursorCreatedAt == null || cursorId == null) return;
+    final token = _pageToken;
+    setState(() {
+      _loadingMore = true;
+      _loadMoreError = null;
+    });
+    try {
+      final page = await _repo.loadPage(
+        beforeCreatedAt: cursorCreatedAt,
+        beforeId: cursorId,
+      );
+      if (!mounted || token != _pageToken) return;
+      setState(() {
+        final existing = {
+          for (final post in _posts ?? const <FeedPost>[]) post.id,
+        };
+        final additions = [
+          for (final post in page.posts)
+            if (!existing.contains(post.id)) post,
+        ];
+        _posts = [...?_posts, ...additions];
+        _hasMore = page.hasMore;
+        _nextBeforeCreatedAt = page.nextBeforeCreatedAt;
+        _nextBeforeId = page.nextBeforeId;
+      });
+      _scheduleFillCheck();
+    } catch (_) {
+      if (!mounted || token != _pageToken) return;
+      setState(() => _loadMoreError = 'Could not load more posts. Tap to retry.');
+    } finally {
+      if (mounted && token == _pageToken) {
+        setState(() => _loadingMore = false);
+      }
+    }
+  }
+
+  void _retryLoadMore() {
+    setState(() => _loadMoreError = null);
+    unawaited(_loadMore());
   }
 
   Future<void> _compose() async {
@@ -240,10 +345,19 @@ class _FeedScreenState extends State<FeedScreen> {
     }
 
     return ListView.builder(
+      controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
-      itemCount: posts.length,
+      itemCount: posts.length + 1,
       itemBuilder: (context, index) {
+        if (index == posts.length) {
+          return FeedPaginationFooter(
+            loading: _loadingMore,
+            error: _loadMoreError,
+            hasMore: _hasMore,
+            onRetry: _retryLoadMore,
+          );
+        }
         final post = posts[index];
         final handler = widget.onMessageUser;
         return PostCard(

@@ -8,6 +8,7 @@ import '../../../core/guards/auth_guard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
 import '../../profile/utils/profile_details.dart';
+import '../../profile/utils/profile_errors.dart';
 import '../../profile/widgets/profile_details_editor.dart';
 import '../utils/onboarding_repository.dart';
 import '../widgets/avatar_picker.dart';
@@ -135,8 +136,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     }
 
     setState(() => _saving = true);
+    String? uploadedAvatarUrl;
     try {
-      final avatarUrl = await _repo.uploadAvatar(
+      uploadedAvatarUrl = await _repo.uploadAvatar(
         userId: user.id,
         bytes: _photoBytes!,
         fileExtension: _photoExtension ?? 'jpg',
@@ -148,16 +150,23 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         birthDate: _birthDate!,
         gender: _gender!,
         bio: _bioController.text,
-        avatarUrl: avatarUrl,
+        avatarUrl: uploadedAvatarUrl,
         details: _details,
       );
 
       if (!mounted) return;
       AuthGuard.refresh(context);
-    } catch (_) {
+    } catch (error) {
+      if (uploadedAvatarUrl != null) {
+        await _repo.deleteAvatarUrl(uploadedAvatarUrl);
+      }
       if (!mounted) return;
       setState(
-        () => _error = 'Could not save your profile. Please check connection and retry.',
+        () => _error = profileSaveErrorMessage(
+          error,
+          fallback:
+              'Could not save your profile. Please check connection and retry.',
+        ),
       );
     } finally {
       if (mounted) setState(() => _saving = false);

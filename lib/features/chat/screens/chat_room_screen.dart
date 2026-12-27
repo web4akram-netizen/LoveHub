@@ -38,7 +38,8 @@ class ChatRoomScreen extends StatefulWidget {
   State<ChatRoomScreen> createState() => _ChatRoomScreenState();
 }
 
-class _ChatRoomScreenState extends State<ChatRoomScreen> {
+class _ChatRoomScreenState extends State<ChatRoomScreen>
+    with WidgetsBindingObserver {
   final _repo = ChatRepository();
   final _readStore = ChatReadStore();
   final _connectionRepo = ConnectionRepository();
@@ -51,6 +52,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   bool _loading = true;
   bool _sending = false;
   bool _refreshing = false;
+  bool _loadingOlder = false;
+  bool _hasMoreOlder = false;
+  DateTime? _olderCursorCreatedAt;
+  String? _olderCursorId;
   String? _loadError;
   String? _sendError;
   _LockReason? _lock;
@@ -59,7 +64,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   bool _markingRead = false;
   ConnectionStatus _connectionStatus = ConnectionStatus.none;
   bool _connectionBusy = false;
-  Timer? _poll;
+  bool _foreground = true;
+  bool _realtimeConnected = false;
+  Timer? _fallbackPoll;
+  RealtimeChannel? _channel;
+  final Map<String, String> _signedMediaUrls = {};
+  final Map<String, DateTime> _signedMediaExpiry = {};
   String _myName = 'You';
   String _myAvatarUrl = '';
   bool _mediaSending = false;
@@ -76,20 +86,21 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _meId = Supabase.instance.client.auth.currentUser?.id;
     _conversationId = widget.conversationId;
+    _scrollController.addListener(_onScroll);
     _bootstrap();
     unawaited(_loadMyProfile());
-    // Polling every 5s: schema.sql does not enable realtime for chat tables.
-    _poll = Timer.periodic(
-      const Duration(seconds: 5),
-      (_) => _refresh(silent: true),
-    );
+    _startFallbackPolling();
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _stopRealtime();
+    _fallbackPoll?.cancel();
+    _fallbackPoll = null;
     _recordTimer?.cancel();
     final recorder = _recorder;
     _recorder = null;
@@ -97,9 +108,31 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       unawaited(recorder.cancel());
       unawaited(recorder.dispose());
     }
+    _scrollController.removeListener(_onScroll);
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _foreground = true;
+      _startFallbackPolling();
+      _subscribeRealtime();
+      if (_conversationId != null) {
+        // Signed URLs may be close to expiry after a long background pause.
+        _signedMediaUrls.clear();
+        _signedMediaExpiry.clear();
+        unawaited(_refreshMeta());
+        unawaited(_pollDelta(forceScroll: false, resign: true));
+      }
+    } else {
+      _foreground = false;
+      _fallbackPoll?.cancel();
+      _fallbackPoll = null;
+      _stopRealtime();
+    }
   }
 
   Future<void> _loadMyProfile() async {
@@ -137,6 +170,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         return;
       }
       _conversationId = convId;
+      _subscribeRealtime();
       await _refresh();
     } catch (_) {
       if (!mounted) return;
@@ -144,6 +178,27 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _loading = false;
         _loadError = 'Could not load this chat.';
       });
+    }
+  }
+
+  void _applyMeta({
+    required ConversationState? state,
+    required ConnectionStatus connectionStatus,
+  }) {
+    final connected = connectionStatus == ConnectionStatus.accepted;
+    final lastSenderIsMe = state?.lastSenderId == _meId;
+    final streak = state?.unrepliedStreak ?? 0;
+    final gateLocked = !connected &&
+        lastSenderIsMe &&
+        streak >= ChatRepository.replyGateLimit;
+    _connectionStatus = connectionStatus;
+    _lastSenderIsMe = lastSenderIsMe;
+    _unrepliedStreak = streak;
+    if (gateLocked) {
+      _lock = _LockReason.replyGate;
+    } else if (_lock == _LockReason.replyGate) {
+      // Someone replied, connection accepted, or state reset -> unlock.
+      _lock = null;
     }
   }
 
@@ -165,35 +220,29 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
     try {
       final results = await Future.wait<dynamic>([
-        _repo.loadMessages(convId),
+        _repo.loadMessagePage(
+          convId,
+          limit: ChatRepository.defaultMessagePageSize,
+        ),
         _repo.loadConversationState(convId),
         _safeLoadConnectionStatus(),
       ]);
       if (!mounted) return;
 
-      final messages = results[0] as List<ChatMessage>;
+      final page = results[0] as ChatMessagePage;
       final state = results[1] as ConversationState?;
       final connectionStatus = results[2] as ConnectionStatus;
-      final connected = connectionStatus == ConnectionStatus.accepted;
-      final lastSenderIsMe = state?.lastSenderId == _meId;
-      final streak = state?.unrepliedStreak ?? 0;
-      final gateLocked = !connected &&
-          lastSenderIsMe &&
-          streak >= ChatRepository.replyGateLimit;
+      final messages = await _applySignedUrls(page.messages);
 
+      if (!mounted) return;
       setState(() {
         _messages = messages;
+        _hasMoreOlder = page.hasMore;
+        _olderCursorCreatedAt = page.nextBeforeCreatedAt;
+        _olderCursorId = page.nextBeforeId;
         _loading = false;
         _loadError = null;
-        _connectionStatus = connectionStatus;
-        _lastSenderIsMe = lastSenderIsMe;
-        _unrepliedStreak = streak;
-        if (gateLocked) {
-          _lock = _LockReason.replyGate;
-        } else if (_lock == _LockReason.replyGate) {
-          // Someone replied, connection accepted, or state reset -> unlock.
-          _lock = null;
-        }
+        _applyMeta(state: state, connectionStatus: connectionStatus);
       });
 
       _scrollToBottom();
@@ -213,15 +262,324 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
+  Future<void> _refreshMeta() async {
+    final convId = _conversationId;
+    if (convId == null) return;
+    try {
+      final results = await Future.wait<dynamic>([
+        _repo.loadConversationState(convId),
+        _safeLoadConnectionStatus(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _applyMeta(
+          state: results[0] as ConversationState?,
+          connectionStatus: results[1] as ConnectionStatus,
+        );
+      });
+    } catch (_) {
+      // Best-effort metadata refresh; the next realtime/poll event retries.
+    }
+  }
+
+  Future<List<ChatMessage>> _applySignedUrls(
+    List<ChatMessage> input, {
+    bool force = false,
+  }) async {
+    if (input.isEmpty) return input;
+    final now = DateTime.now();
+    final needed = <String>{};
+    for (final message in input) {
+      if (!message.hasMedia) continue;
+      final canonical = (message.mediaUrl ?? '').trim();
+      if (canonical.isEmpty) continue;
+      final expiry = _signedMediaExpiry[canonical];
+      final cached = _signedMediaUrls[canonical];
+      if (force || cached == null || expiry == null || !expiry.isAfter(now)) {
+        needed.add(canonical);
+      }
+    }
+    if (needed.isNotEmpty) {
+      try {
+        final resolved = await _repo.createSignedMediaUrls(needed);
+        final ttl = ChatRepository.signedMediaExpiresInSeconds > 120
+            ? ChatRepository.signedMediaExpiresInSeconds - 120
+            : ChatRepository.signedMediaExpiresInSeconds;
+        final expiry = now.add(Duration(seconds: ttl));
+        resolved.forEach((canonical, signed) {
+          _signedMediaUrls[canonical] = signed;
+          _signedMediaExpiry[canonical] = expiry;
+        });
+      } catch (_) {
+        // Signed URL resolution is best-effort; bubbles show an error state.
+      }
+    }
+    return [
+      for (final message in input)
+        if (!message.hasMedia)
+          message
+        else
+          message.copyWith(
+            displayMediaUrl: _signedMediaUrls[(message.mediaUrl ?? '').trim()],
+          ),
+    ];
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    if (_scrollController.position.pixels <= 120 &&
+        _hasMoreOlder &&
+        !_loadingOlder) {
+      unawaited(_loadOlder());
+    }
+  }
+
+  Future<void> _loadOlder() async {
+    if (_loadingOlder || !_hasMoreOlder) return;
+    final convId = _conversationId;
+    final cursorCreatedAt = _olderCursorCreatedAt;
+    final cursorId = _olderCursorId;
+    if (convId == null || cursorCreatedAt == null || cursorId == null) return;
+
+    final hasClients = _scrollController.hasClients;
+    final oldMaxExtent = hasClients ? _scrollController.position.maxScrollExtent : 0.0;
+    final oldPixels = hasClients ? _scrollController.position.pixels : 0.0;
+    setState(() => _loadingOlder = true);
+    try {
+      final page = await _repo.loadMessagePage(
+        convId,
+        beforeCreatedAt: cursorCreatedAt,
+        beforeId: cursorId,
+        limit: ChatRepository.olderMessagePageSize,
+      );
+      final signed = await _applySignedUrls(page.messages);
+      if (!mounted) return;
+      final existingIds = {for (final message in _messages) message.id};
+      final older = [
+        for (final message in signed)
+          if (!existingIds.contains(message.id)) message,
+      ];
+      setState(() {
+        _loadingOlder = false;
+        _messages = _sortMessages([...older, ..._messages]);
+        _hasMoreOlder = page.hasMore;
+        _olderCursorCreatedAt = page.nextBeforeCreatedAt;
+        _olderCursorId = page.nextBeforeId;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scrollController.hasClients) return;
+        final newMaxExtent = _scrollController.position.maxScrollExtent;
+        final target = (oldPixels + (newMaxExtent - oldMaxExtent))
+            .clamp(0.0, newMaxExtent);
+        _scrollController.jumpTo(target);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingOlder = false);
+      _showSnack('Could not load older messages. Please retry.');
+    }
+  }
+
+  List<ChatMessage> _sortMessages(List<ChatMessage> messages) {
+    final sorted = [...messages];
+    sorted.sort((a, b) {
+      final byTime = a.createdAt.compareTo(b.createdAt);
+      if (byTime != 0) return byTime;
+      return a.id.compareTo(b.id);
+    });
+    return sorted;
+  }
+
+  void _startFallbackPolling() {
+    if (!_foreground) return;
+    _fallbackPoll ??= Timer.periodic(
+      const Duration(seconds: 25),
+      (_) {
+        if (_foreground) unawaited(_pollDelta());
+      },
+    );
+  }
+
+  Future<void> _pollDelta({bool forceScroll = false, bool resign = false}) async {
+    final convId = _conversationId;
+    if (convId == null || !_foreground) return;
+    if (_messages.isEmpty) {
+      if (!_loading && !_refreshing) {
+        await _refresh(silent: true);
+      }
+      return;
+    }
+    try {
+      if (resign) {
+        final refreshed = await _applySignedUrls(_messages, force: true);
+        if (mounted) setState(() => _messages = refreshed);
+      }
+      final newest = _messages.last;
+      final fresh = await _repo.loadMessagesAfter(
+        convId,
+        afterCreatedAt: newest.createdAt,
+        afterId: newest.id,
+      );
+      if (fresh.isNotEmpty) {
+        final signed = await _applySignedUrls(fresh);
+        if (!mounted) return;
+        final existingIds = {for (final message in _messages) message.id};
+        final additions = [
+          for (final message in signed)
+            if (!existingIds.contains(message.id)) message,
+        ];
+        if (additions.isNotEmpty) {
+          final shouldScroll = forceScroll ||
+              _isNearBottom() ||
+              additions.any((message) => message.senderId == _meId);
+          setState(() {
+            _messages = _sortMessages([..._messages, ...additions]);
+          });
+          if (shouldScroll) _scrollToBottom();
+          if (_meId != null) unawaited(_markIncomingRead(convId, _messages));
+        }
+      }
+      unawaited(_refreshMeta());
+    } catch (_) {
+      // Scoped delta polling is best-effort; Realtime remains primary.
+    }
+  }
+
+  bool _isNearBottom() {
+    if (!_scrollController.hasClients) return true;
+    final position = _scrollController.position;
+    return position.maxScrollExtent - position.pixels <= 140;
+  }
+
+  void _subscribeRealtime() {
+    if (!_foreground || _channel != null) return;
+    final convId = _conversationId;
+    if (convId == null) return;
+    final client = Supabase.instance.client;
+    final channel = client.channel('lovehub_chat_$convId');
+    channel
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'messages',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'conversation_id',
+          value: convId,
+        ),
+        callback: _onMessageRealtime,
+      )
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'conversations',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'id',
+          value: convId,
+        ),
+        callback: (_) => unawaited(_refreshMeta()),
+      )
+      .subscribe((status, error) {
+        if (!mounted) return;
+        final connected = status == RealtimeSubscribeStatus.subscribed;
+        if (_realtimeConnected != connected) {
+          setState(() => _realtimeConnected = connected);
+        }
+      });
+    _channel = channel;
+  }
+
+  void _stopRealtime() {
+    final channel = _channel;
+    _channel = null;
+    _realtimeConnected = false;
+    if (channel != null) {
+      unawaited(Supabase.instance.client.removeChannel(channel));
+    }
+  }
+
+  void _onMessageRealtime(PostgresChangePayload payload) {
+    if (!mounted || !_foreground) return;
+    final convId = _conversationId;
+    if (convId == null) return;
+
+    if (payload.eventType == PostgresChangeEvent.delete) {
+      final id = payload.oldRecord['id'];
+      if (id is! String) return;
+      if (!_messages.any((message) => message.id == id)) return;
+      setState(() {
+        _messages = [
+          for (final message in _messages)
+            if (message.id != id) message,
+        ];
+      });
+      return;
+    }
+
+    final record = payload.newRecord;
+    if (record.isEmpty) return;
+    final recordConv = record['conversation_id'];
+    if (recordConv != null && recordConv.toString() != convId) return;
+
+    ChatMessage parsed;
+    try {
+      parsed = ChatMessage.fromRow(record);
+    } catch (_) {
+      unawaited(_pollDelta());
+      return;
+    }
+
+    final index = _messages.indexWhere((message) => message.id == parsed.id);
+    if (index >= 0) {
+      if (payload.eventType == PostgresChangeEvent.update) {
+        final existing = _messages[index];
+        final updated = existing.copyWith(readAt: parsed.readAt);
+        if (existing.readAt != updated.readAt) {
+          setState(() {
+            _messages = [..._messages]..[index] = updated;
+          });
+        }
+      }
+      return;
+    }
+    if (payload.eventType != PostgresChangeEvent.insert) return;
+    final shouldScroll =
+        parsed.senderId == _meId || _isNearBottom();
+    unawaited(_appendRealtimeMessage(parsed, shouldScroll: shouldScroll));
+  }
+
+  Future<void> _appendRealtimeMessage(
+    ChatMessage parsed, {
+    required bool shouldScroll,
+  }) async {
+    if (parsed.hasMedia) {
+      final resolved = await _applySignedUrls([parsed]);
+      if (resolved.isNotEmpty) parsed = resolved.first;
+    }
+    if (!mounted) return;
+    if (_messages.any((message) => message.id == parsed.id)) return;
+    final convId = _conversationId;
+    setState(() {
+      _messages = _sortMessages([..._messages, parsed]);
+    });
+    if (shouldScroll) _scrollToBottom();
+    if (convId != null && _meId != null) {
+      unawaited(_markIncomingRead(convId, _messages));
+    }
+    unawaited(_refreshMeta());
+  }
+
   Future<void> _markIncomingRead(
     String convId,
     List<ChatMessage> messages,
   ) async {
     if (_markingRead) return;
-    final hasIncomingUnread = messages.any(
-      (message) => message.senderId != _meId && message.readAt == null,
-    );
-    if (!hasIncomingUnread) return;
+    final unreadIds = {
+      for (final message in messages)
+        if (message.senderId != _meId && message.readAt == null) message.id,
+    };
+    if (unreadIds.isEmpty) return;
     _markingRead = true;
     try {
       final readAt = DateTime.now();
@@ -231,14 +589,25 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       setState(() {
         _messages = [
           for (final message in _messages)
-            if (message.senderId != _meId && message.readAt == null)
+            if (message.senderId != _meId &&
+                message.readAt == null &&
+                unreadIds.contains(message.id))
               message.copyWith(readAt: readAt)
             else
               message,
         ];
       });
+      // A message may have arrived while the mark-read RPC was in flight.
+      if (mounted &&
+          _messages.any(
+            (message) => message.senderId != _meId && message.readAt == null,
+          )) {
+        _markingRead = false;
+        unawaited(_markIncomingRead(convId, _messages));
+        return;
+      }
     } catch (_) {
-      // Best-effort: the next poll retries marking incoming messages read.
+      // Best-effort: the next realtime event/poll retries marking read.
     } finally {
       _markingRead = false;
     }
@@ -265,7 +634,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (blocked == true) {
       Navigator.of(context).pop();
     } else {
-      await _refresh(silent: true);
+      await _refreshMeta();
     }
   }
 
@@ -302,7 +671,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         } else {
           _showSnack('Connection request sent to ${widget.otherUserName}.');
         }
-        await _refresh(silent: true);
+        await _refreshMeta();
       } else {
         _showSnack(connectionErrorMessage(result));
       }
@@ -332,7 +701,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               ? 'Connected with ${widget.otherUserName}.'
               : 'Request from ${widget.otherUserName} declined.',
         );
-        await _refresh(silent: true);
+        await _refreshMeta();
       } else {
         _showSnack(connectionErrorMessage(result));
       }
@@ -386,7 +755,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               : nextStatus;
           _lock = null;
         });
-        await _refresh(silent: true);
+        await _refreshMeta();
         if (!mounted) return;
         _showSnack(
           'Disconnected from ${widget.otherUserName}. 5-message reply limit applies again.',
@@ -648,6 +1017,43 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       !_mediaSending &&
       (_lock == null || _connectionStatus == ConnectionStatus.accepted);
 
+  String _sendErrorText(String? error) {
+    switch (error) {
+      case 'REPLY_GATE_LOCKED':
+        return 'You reached ${ChatRepository.replyGateLimit} unreplied messages.';
+      case 'BLOCKED':
+        return 'You cannot message this user.';
+      case 'SELF_MESSAGE':
+        return 'You cannot message yourself.';
+      case 'UNAUTHENTICATED':
+        return 'Session expired. Please log in again.';
+      case 'ACCOUNT_SUSPENDED':
+        return 'This account cannot send messages right now.';
+      case 'USER_NOT_FOUND':
+        return 'This user is no longer available.';
+      case 'EMPTY_MESSAGE':
+        return 'Message cannot be empty.';
+      case 'MESSAGE_TOO_LONG':
+        return 'Message is too long (maximum 2,000 characters).';
+      case 'RATE_LIMITED':
+        return 'You are sending messages too quickly. Please wait a minute and try again.';
+      case 'INVALID_MEDIA_TYPE':
+      case 'MEDIA_TYPE_NOT_ALLOWED':
+        return 'This file type is not supported.';
+      case 'MEDIA_TOO_LARGE':
+        return 'This file is too large to send.';
+      case 'INVALID_MEDIA_DURATION':
+        return 'Voice message is too long.';
+      case 'INVALID_MEDIA_URL':
+      case 'MEDIA_NOT_FOUND':
+      case 'MEDIA_NOT_OWNED':
+      case 'INVALID_MEDIA_METADATA':
+        return 'Media could not be verified. Please try again.';
+      default:
+        return 'Message could not be sent.';
+    }
+  }
+
   Future<void> _handleSendResult(SendMessageResult result) async {
     if (!mounted) return;
     if (result.ok) {
@@ -656,26 +1062,26 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _lock = null;
         _sendError = null;
       });
-      await _refresh(silent: true);
+      if (_conversationId != null) _subscribeRealtime();
+      await _pollDelta(forceScroll: true);
+      await _refreshMeta();
     } else if (result.isReplyGateLocked) {
       setState(() => _lock = _LockReason.replyGate);
-      await _refresh(silent: true);
-    } else if (result.isBlocked) {
-      setState(() => _sendError = 'You cannot message this user.');
-    } else if (result.error == 'SELF_MESSAGE') {
-      setState(() => _sendError = 'You cannot message yourself.');
-    } else if (result.error == 'UNAUTHENTICATED') {
-      setState(() => _sendError = 'Session expired. Please log in again.');
-    } else if (result.error == 'ACCOUNT_SUSPENDED') {
-      setState(() => _sendError = 'This account cannot send messages right now.');
+      await _refreshMeta();
     } else {
-      setState(() => _sendError = 'Message could not be sent.');
+      setState(() => _sendError = _sendErrorText(result.error));
     }
   }
 
   Future<void> _send() async {
     final text = _inputController.text.trim();
     if (text.isEmpty || !_canSendNow) return;
+    if (text.length > 2000) {
+      setState(
+        () => _sendError = 'Message is too long (maximum 2,000 characters).',
+      );
+      return;
+    }
 
     FocusScope.of(context).unfocus();
     setState(() {
@@ -724,25 +1130,41 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       _mediaSending = true;
       _sendError = null;
     });
+    String? uploadedUrl;
+    var accepted = false;
     try {
       final bytes = await file.readAsBytes();
       final ext = file.name.contains('.')
           ? file.name.split('.').last.toLowerCase()
           : 'jpg';
-      final url = await _repo.uploadChatMedia(
+      uploadedUrl = await _repo.uploadChatMedia(
         bytes: bytes,
         extension: ext,
         isVoice: false,
       );
+      if (!mounted) {
+        await _repo.deleteChatMediaUrl(uploadedUrl);
+        uploadedUrl = null;
+        return;
+      }
       final result = await _repo.sendMediaMessage(
         recipientId: widget.otherUserId,
         body: '',
         messageType: 'image',
-        mediaUrl: url,
+        mediaUrl: uploadedUrl,
       );
+      if (!result.ok) {
+        await _repo.deleteChatMediaUrl(uploadedUrl);
+        uploadedUrl = null;
+      } else {
+        accepted = true;
+      }
       if (!mounted) return;
       await _handleSendResult(result);
     } catch (_) {
+      if (uploadedUrl != null && !accepted) {
+        await _repo.deleteChatMediaUrl(uploadedUrl);
+      }
       if (!mounted) return;
       setState(() => _sendError = 'Photo could not be sent. Please retry.');
     } finally {
@@ -846,6 +1268,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _recordStartedAt = null;
       });
     }
+    String? tempPath;
+    String? uploadedUrl;
+    var accepted = false;
     try {
       final stoppedPath = recorder == null ? null : await recorder.stop();
       final filePath = stoppedPath ?? path;
@@ -853,6 +1278,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         if (mounted) _showSnack('Recording was too short. Please retry.');
         return;
       }
+      tempPath = filePath;
       final file = File(filePath);
       if (!await file.exists()) {
         if (mounted) _showSnack('Recording was too short. Please retry.');
@@ -861,29 +1287,46 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       final bytes = await file.readAsBytes();
       if (!mounted) return;
       setState(() => _mediaSending = true);
-      final url = await _repo.uploadChatMedia(
+      uploadedUrl = await _repo.uploadChatMedia(
         bytes: bytes,
         extension: 'm4a',
         isVoice: true,
       );
+      if (!mounted) {
+        await _repo.deleteChatMediaUrl(uploadedUrl);
+        uploadedUrl = null;
+        return;
+      }
       final result = await _repo.sendMediaMessage(
         recipientId: widget.otherUserId,
         body: '',
         messageType: 'voice',
-        mediaUrl: url,
+        mediaUrl: uploadedUrl,
         mediaDurationMs: elapsedMs,
       );
+      if (!result.ok) {
+        await _repo.deleteChatMediaUrl(uploadedUrl);
+        uploadedUrl = null;
+      } else {
+        accepted = true;
+      }
       if (!mounted) return;
       await _handleSendResult(result);
-      try {
-        await file.delete();
-      } catch (_) {
-        // Temporary file cleanup is best-effort.
-      }
     } catch (_) {
+      if (uploadedUrl != null && !accepted) {
+        await _repo.deleteChatMediaUrl(uploadedUrl);
+      }
       if (!mounted) return;
       setState(() => _sendError = 'Voice message could not be sent. Please retry.');
     } finally {
+      if (tempPath != null) {
+        try {
+          final file = File(tempPath);
+          if (await file.exists()) await file.delete();
+        } catch (_) {
+          // Temporary file cleanup is best-effort.
+        }
+      }
       if (mounted) {
         setState(() {
           _recordBusy = false;
@@ -1089,12 +1532,35 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       );
     }
 
+    final showOlderHeader = _hasMoreOlder || _loadingOlder;
     return ListView.builder(
       controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-      itemCount: _messages.length,
+      itemCount: _messages.length + (showOlderHeader ? 1 : 0),
       itemBuilder: (context, index) {
-        final message = _messages[index];
+        if (showOlderHeader && index == 0) {
+          if (_loadingOlder) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            );
+          }
+          return Center(
+            child: TextButton.icon(
+              onPressed: _loadOlder,
+              icon: const Icon(Icons.history_rounded, size: 17),
+              label: const Text('Load older messages'),
+            ),
+          );
+        }
+        final offset = showOlderHeader ? 1 : 0;
+        final message = _messages[index - offset];
         final isMine = message.senderId == _meId;
         return MessageBubble(
           key: ValueKey(message.id),
@@ -1285,6 +1751,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         controller: _inputController,
                         minLines: 1,
                         maxLines: 4,
+                        maxLength: 2000,
+                        buildCounter: (
+                          context, {
+                          required currentLength,
+                          required isFocused,
+                          maxLength,
+                        }) =>
+                            null,
                         textCapitalization: TextCapitalization.sentences,
                         textInputAction: TextInputAction.send,
                         onSubmitted: (_) => _sending ? null : _send(),

@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/lovehub_themes.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../widgets/appearance_picker_chrome.dart';
 
 /// Theme gallery grouped under Men and Women. Every theme can be used by
 /// every signed-in user; the tabs are only for browsing.
@@ -24,14 +25,14 @@ class _ThemePickerScreenState extends State<ThemePickerScreen> {
   }
 
   Future<void> _apply(LoveHubThemeSpec spec) async {
-    await ThemeController.instance.select(spec.id);
+    final saved = await ThemeController.instance.select(spec.id);
     if (!mounted) return;
     setState(() {});
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text('${spec.name} theme applied.')),
-      );
+    showAppearanceSaveResult(
+      context,
+      saved: saved,
+      successMessage: '${spec.name} theme applied.',
+    );
   }
 
   @override
@@ -47,52 +48,9 @@ class _ThemePickerScreenState extends State<ThemePickerScreen> {
           bottom: false,
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 8, 12, 4),
-                child: Row(
-                  children: [
-                    HeaderIconButton(
-                      icon: Icons.arrow_back_ios_new_rounded,
-                      onTap: () => Navigator.of(context).maybePop(),
-                      tooltip: 'Back',
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          const GlowHeartMark(size: 30),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Themes',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -0.3,
-                                  ),
-                                ),
-                                Text(
-                                  'Colors and presets · separate choices are kept',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: AppColors.textMuted,
-                                    fontSize: 10.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              const AppearancePickerHeader(
+                title: 'Themes',
+                subtitle: 'Colors and presets · separate choices are kept',
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),

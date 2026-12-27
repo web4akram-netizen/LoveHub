@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/storage/storage_utils.dart';
 import 'chat_read_store.dart';
 
 class ChatMessage {
@@ -12,6 +13,7 @@ class ChatMessage {
     required this.createdAt,
     this.messageType = 'text',
     this.mediaUrl,
+    this.displayMediaUrl,
     this.mediaDurationMs,
     this.readAt,
   });
@@ -21,7 +23,13 @@ class ChatMessage {
   final String body;
   final DateTime createdAt;
   final String messageType;
+
+  /// Canonical storage URL stored in `public.messages.media_url`.
   final String? mediaUrl;
+
+  /// Short-lived signed URL resolved for display/playback of private
+  /// `chat-media` objects. Never persisted back to the database.
+  final String? displayMediaUrl;
   final int? mediaDurationMs;
 
   /// When the other participant read this message (server timestamp).
@@ -32,7 +40,15 @@ class ChatMessage {
   bool get isVoice => messageType == 'voice';
   bool get hasMedia => (isImage || isVoice) && (mediaUrl ?? '').trim().isNotEmpty;
 
-  ChatMessage copyWith({DateTime? readAt}) {
+  /// URL the UI should load. Falls back to the stored URL when no signed URL
+  /// has been resolved yet (public legacy objects) or for non-media messages.
+  String get effectiveMediaUrl {
+    final signed = (displayMediaUrl ?? '').trim();
+    if (signed.isNotEmpty) return signed;
+    return (mediaUrl ?? '').trim();
+  }
+
+  ChatMessage copyWith({DateTime? readAt, String? displayMediaUrl}) {
     return ChatMessage(
       id: id,
       senderId: senderId,
@@ -40,8 +56,23 @@ class ChatMessage {
       createdAt: createdAt,
       messageType: messageType,
       mediaUrl: mediaUrl,
+      displayMediaUrl: displayMediaUrl ?? this.displayMediaUrl,
       mediaDurationMs: mediaDurationMs,
       readAt: readAt ?? this.readAt,
+    );
+  }
+
+  factory ChatMessage.fromRow(Map<String, dynamic> row) {
+    return ChatMessage(
+      id: row['id'] as String,
+      senderId: row['sender_id'] as String,
+      body: (row['body'] as String?) ?? '',
+      createdAt:
+          ChatRepository._parseDate(row['created_at']) ?? DateTime.now(),
+      messageType: (row['message_type'] as String?) ?? 'text',
+      mediaUrl: (row['media_url'] as String?)?.trim(),
+      mediaDurationMs: ChatRepository._asIntOrNull(row['media_duration_ms']),
+      readAt: ChatRepository._parseDate(row['read_at']),
     );
   }
 
@@ -56,6 +87,22 @@ class ChatMessage {
     }
     return clean;
   }
+}
+
+/// One page of messages in ascending chronological order (oldest first) with
+/// a cursor for loading an older page.
+class ChatMessagePage {
+  const ChatMessagePage({
+    required this.messages,
+    required this.hasMore,
+    this.nextBeforeCreatedAt,
+    this.nextBeforeId,
+  });
+
+  final List<ChatMessage> messages;
+  final bool hasMore;
+  final DateTime? nextBeforeCreatedAt;
+  final String? nextBeforeId;
 }
 
 class ConversationSummary {
@@ -171,7 +218,17 @@ class ChatRepository {
 
   final SupabaseClient _client;
 
+  static const String mediaBucket = 'chat-media';
   static const int replyGateLimit = 5;
+  static const int defaultMessagePageSize = 100;
+  static const int olderMessagePageSize = 50;
+  static const int signedMediaExpiresInSeconds = 3600;
+
+  static const String _messageColumns =
+      'id, sender_id, body, message_type, media_url, '
+      'media_duration_ms, created_at, read_at';
+  static const String _legacyMessageColumns =
+      'id, sender_id, body, created_at, read_at';
 
   Future<ChatSummary> loadChatSummary() async {
     try {
@@ -179,7 +236,7 @@ class ChatRepository {
       if (raw is Map) {
         final map = Map<String, dynamic>.from(raw);
         if (map['ok'] != false) {
-          return _parseSummary(map);
+          return parseSummaryPayload(map);
         }
       }
     } catch (_) {
@@ -193,7 +250,9 @@ class ChatRepository {
     return summary.conversations;
   }
 
-  ChatSummary _parseSummary(Map<String, dynamic> map) {
+  /// Parses the JSON returned by `public.get_my_chat_summary`. Kept static so
+  /// it can be unit-tested without a Supabase client.
+  static ChatSummary parseSummaryPayload(Map<String, dynamic> map) {
     final rawConversations = map['conversations'];
     final conversations = <ConversationSummary>[];
     if (rawConversations is List) {
@@ -234,7 +293,7 @@ class ChatRepository {
     );
   }
 
-  ConversationSummary _conversationFromMap(Map<String, dynamic> map) {
+  static ConversationSummary _conversationFromMap(Map<String, dynamic> map) {
     return ConversationSummary(
       id: (map['id'] ?? '').toString(),
       otherUserId: (map['other_user_id'] ?? '').toString(),
@@ -266,47 +325,160 @@ class ChatRepository {
     return 0;
   }
 
-  Future<List<ChatMessage>> loadMessages(String conversationId) async {
-    List<Map<String, dynamic>> rows;
+  /// Loads the newest [limit] messages (returned oldest-first for display)
+  /// with a keyset cursor for loading older pages on scroll-up.
+  Future<ChatMessagePage> loadMessagePage(
+    String conversationId, {
+    DateTime? beforeCreatedAt,
+    String? beforeId,
+    int limit = defaultMessagePageSize,
+  }) async {
+    final safeLimit = limit < 1 ? 1 : limit;
+    List<Map<String, dynamic>> rawRows;
     try {
-      final raw = await _client
-          .from('messages')
-          .select(
-            'id, sender_id, body, message_type, media_url, '
-            'media_duration_ms, created_at, read_at',
-          )
-          .eq('conversation_id', conversationId)
-          .order('created_at', ascending: true)
-          .limit(200);
-      rows = [for (final row in raw) Map<String, dynamic>.from(row)];
+      rawRows = await _fetchMessageRows(
+        conversationId,
+        columns: _messageColumns,
+        beforeCreatedAt: beforeCreatedAt,
+        beforeId: beforeId,
+        limit: safeLimit,
+        ascending: false,
+      );
     } catch (_) {
       // Older deployments without migration 014 fall back to text columns.
-      final raw = await _client
-          .from('messages')
-          .select('id, sender_id, body, created_at, read_at')
-          .eq('conversation_id', conversationId)
-          .order('created_at', ascending: true)
-          .limit(200);
-      rows = [for (final row in raw) Map<String, dynamic>.from(row)];
+      rawRows = await _fetchMessageRows(
+        conversationId,
+        columns: _legacyMessageColumns,
+        beforeCreatedAt: beforeCreatedAt,
+        beforeId: beforeId,
+        limit: safeLimit,
+        ascending: false,
+      );
     }
 
-    return [
-      for (final row in rows)
-        ChatMessage(
-          id: row['id'] as String,
-          senderId: row['sender_id'] as String,
-          body: (row['body'] as String?) ?? '',
-          createdAt: _parseDate(row['created_at']) ?? DateTime.now(),
-          messageType: (row['message_type'] as String?) ?? 'text',
-          mediaUrl: (row['media_url'] as String?)?.trim(),
-          mediaDurationMs: _asIntOrNull(row['media_duration_ms']),
-          readAt: _parseDate(row['read_at']),
-        ),
+    final hasMore = rawRows.length > safeLimit;
+    final pageRows = rawRows.take(safeLimit).toList();
+    final oldestRow = pageRows.isEmpty ? null : pageRows.last;
+    final messages = [
+      for (final row in pageRows.reversed) ChatMessage.fromRow(row),
     ];
+    return ChatMessagePage(
+      messages: messages,
+      hasMore: hasMore,
+      nextBeforeCreatedAt: hasMore && oldestRow != null
+          ? _parseDate(oldestRow['created_at'])
+          : null,
+      nextBeforeId:
+          hasMore && oldestRow != null ? oldestRow['id'] as String? : null,
+    );
   }
 
-  /// Uploads a chat image or voice file into the public `chat-media` bucket
-  /// under the signed-in user's folder and returns its public URL.
+  Future<List<ChatMessage>> loadMessages(String conversationId) async {
+    final page = await loadMessagePage(conversationId);
+    return page.messages;
+  }
+
+  /// Fetches messages newer than the given `(created_at, id)` cursor in
+  /// ascending order. Used for scoped delta polling as a Realtime fallback.
+  Future<List<ChatMessage>> loadMessagesAfter(
+    String conversationId, {
+    required DateTime afterCreatedAt,
+    required String afterId,
+    int limit = 50,
+  }) async {
+    final safeLimit = limit < 1 ? 1 : limit;
+    List<Map<String, dynamic>> rawRows;
+    try {
+      rawRows = await _fetchMessageRows(
+        conversationId,
+        columns: _messageColumns,
+        afterCreatedAt: afterCreatedAt,
+        afterId: afterId,
+        limit: safeLimit,
+        ascending: true,
+      );
+    } catch (_) {
+      rawRows = await _fetchMessageRows(
+        conversationId,
+        columns: _legacyMessageColumns,
+        afterCreatedAt: afterCreatedAt,
+        afterId: afterId,
+        limit: safeLimit,
+        ascending: true,
+      );
+    }
+    return [for (final row in rawRows) ChatMessage.fromRow(row)];
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchMessageRows(
+    String conversationId, {
+    required String columns,
+    required int limit,
+    required bool ascending,
+    DateTime? beforeCreatedAt,
+    String? beforeId,
+    DateTime? afterCreatedAt,
+    String? afterId,
+  }) async {
+    var query = _client
+        .from('messages')
+        .select(columns)
+        .eq('conversation_id', conversationId);
+
+    if (beforeCreatedAt != null && beforeId != null) {
+      final iso = beforeCreatedAt.toUtc().toIso8601String();
+      query = query.or('created_at.lt.$iso,and(created_at.eq.$iso,id.lt.$beforeId)');
+    } else if (afterCreatedAt != null && afterId != null) {
+      final iso = afterCreatedAt.toUtc().toIso8601String();
+      query = query.or(
+        'created_at.gt.$iso,and(created_at.eq.$iso,id.gt.$afterId)',
+      );
+    }
+
+    final raw = await query
+        .order('created_at', ascending: ascending)
+        .order('id', ascending: ascending)
+        .limit(limit);
+    return [for (final row in raw) Map<String, dynamic>.from(row)];
+  }
+
+  /// Resolves short-lived signed URLs for canonical private `chat-media`
+  /// storage URLs, returning a map from canonical URL -> signed URL.
+  Future<Map<String, String>> createSignedMediaUrls(
+    Iterable<String> canonicalUrls, {
+    int expiresIn = signedMediaExpiresInSeconds,
+  }) async {
+    final canonicalToPath = <String, String>{};
+    for (final url in canonicalUrls) {
+      final trimmed = url.trim();
+      if (trimmed.isEmpty || canonicalToPath.containsKey(trimmed)) continue;
+      final path = storageObjectPathFromUrl(trimmed, mediaBucket);
+      if (path != null && isSafeStorageObjectPath(path)) {
+        canonicalToPath[trimmed] = path;
+      }
+    }
+    if (canonicalToPath.isEmpty) return const {};
+
+    final uniquePaths = canonicalToPath.values.toSet().toList();
+    final results = await _client.storage
+        .from(mediaBucket)
+        .createSignedUrlsResult(uniquePaths, expiresIn);
+    final signedByPath = <String, String>{};
+    for (final result in results) {
+      if (result is SignedUrlSuccess) {
+        signedByPath[result.path] = result.signedUrl;
+      }
+    }
+    final resolved = <String, String>{};
+    canonicalToPath.forEach((canonical, path) {
+      final signed = signedByPath[path];
+      if (signed != null && signed.isNotEmpty) resolved[canonical] = signed;
+    });
+    return resolved;
+  }
+
+  /// Uploads a chat image or voice file into the private `chat-media` bucket
+  /// under the signed-in user's folder and returns its canonical storage URL.
   Future<String> uploadChatMedia({
     required Uint8List bytes,
     required String extension,
@@ -320,7 +492,7 @@ class ChatRepository {
     final path =
         '${me.id}/${DateTime.now().millisecondsSinceEpoch}_$kind.$safeExt';
     final contentType = _mediaContentType(safeExt, isVoice: isVoice);
-    await _client.storage.from('chat-media').uploadBinary(
+    await _client.storage.from(mediaBucket).uploadBinary(
           path,
           bytes,
           fileOptions: FileOptions(
@@ -329,7 +501,18 @@ class ChatRepository {
             contentType: contentType,
           ),
         );
-    return _client.storage.from('chat-media').getPublicUrl(path);
+    return _client.storage.from(mediaBucket).getPublicUrl(path);
+  }
+
+  /// Best-effort cleanup of an uploaded `chat-media` object that was never
+  /// attached to an accepted message (failed send or cancelled flow).
+  Future<void> deleteChatMediaUrl(String? mediaUrl) async {
+    await removeStorageObjectByUrl(
+      _client,
+      mediaBucket,
+      mediaUrl,
+      ownerPrefix: _client.auth.currentUser?.id ?? '',
+    );
   }
 
   Future<SendMessageResult> sendMediaMessage({
@@ -433,10 +616,13 @@ class ChatRepository {
 
     final blockRows = await _client
         .from('user_blocks')
-        .select('blocked_id')
-        .eq('blocker_id', me.id);
+        .select('blocker_id, blocked_id')
+        .or('blocker_id.eq.${me.id},blocked_id.eq.${me.id}');
     final blockedIds = {
-      for (final row in blockRows) row['blocked_id'] as String,
+      for (final row in blockRows)
+        row['blocker_id'] == me.id
+            ? row['blocked_id'] as String
+            : row['blocker_id'] as String,
     };
 
     final convRows = [
@@ -539,32 +725,26 @@ class ChatRepository {
     try {
       final raw = await _client
           .from('messages')
-          .select('id, sender_id, body, message_type, created_at')
+          .select('id, sender_id, body, message_type, created_at, read_at')
           .eq('conversation_id', conversationId)
           .order('created_at', ascending: false)
+          .order('id', ascending: false)
           .limit(1)
           .maybeSingle();
       row = raw == null ? null : Map<String, dynamic>.from(raw);
     } catch (_) {
       final raw = await _client
           .from('messages')
-          .select('id, sender_id, body, created_at')
+          .select('id, sender_id, body, created_at, read_at')
           .eq('conversation_id', conversationId)
           .order('created_at', ascending: false)
+          .order('id', ascending: false)
           .limit(1)
           .maybeSingle();
       row = raw == null ? null : Map<String, dynamic>.from(raw);
     }
     if (row == null) return null;
-    final type = (row['message_type'] as String?) ?? 'text';
-    final body = (row['body'] as String?) ?? '';
-    return ChatMessage(
-      id: row['id'] as String,
-      senderId: row['sender_id'] as String,
-      body: body,
-      messageType: type,
-      createdAt: _parseDate(row['created_at']) ?? DateTime.now(),
-    );
+    return ChatMessage.fromRow(row);
   }
 
   static String _mediaContentType(String ext, {required bool isVoice}) {

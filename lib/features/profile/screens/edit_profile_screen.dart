@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../utils/profile_errors.dart';
 import '../utils/profile_repository.dart';
 import '../widgets/profile_details_editor.dart';
 
@@ -137,14 +138,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
 
     setState(() => _saving = true);
+    final previousAvatarUrl = _avatarUrl;
+    String? uploadedAvatarUrl;
+    var avatarSaved = false;
     try {
       var avatarUrl = _avatarUrl;
       if (_photoBytes != null) {
-        avatarUrl = await _repo.uploadAvatar(
+        uploadedAvatarUrl = await _repo.uploadAvatar(
           userId: user.id,
           bytes: _photoBytes!,
           fileExtension: _photoExtension ?? 'jpg',
         );
+        avatarUrl = uploadedAvatarUrl;
       }
       await _repo.updateProfile(
         userId: user.id,
@@ -155,12 +160,28 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         avatarUrl: avatarUrl,
         details: _details,
       );
+      avatarSaved = true;
+      if (uploadedAvatarUrl != null &&
+          previousAvatarUrl.isNotEmpty &&
+          previousAvatarUrl != uploadedAvatarUrl) {
+        await _repo.deleteAvatarUrl(
+          previousAvatarUrl,
+          userId: user.id,
+        );
+      }
       if (!mounted) return;
       Navigator.of(context).pop(true);
-    } catch (_) {
+    } catch (error) {
+      if (!avatarSaved && uploadedAvatarUrl != null) {
+        await _repo.deleteAvatarUrl(uploadedAvatarUrl, userId: user.id);
+      }
       if (!mounted) return;
       setState(
-        () => _error = 'Could not save your profile. Check connection and retry.',
+        () => _error = profileSaveErrorMessage(
+          error,
+          fallback:
+              'Could not save your profile. Check connection and retry.',
+        ),
       );
     } finally {
       if (mounted) setState(() => _saving = false);

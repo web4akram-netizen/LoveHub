@@ -80,6 +80,19 @@ class AppNotification {
   }
 }
 
+
+/// Lightweight unread snapshot used by the main shell: exact server unread
+/// count plus the newest unread rows for tray alerts.
+class NotificationUnreadSnapshot {
+  const NotificationUnreadSnapshot({
+    required this.unreadCount,
+    required this.items,
+  });
+
+  final int unreadCount;
+  final List<AppNotification> items;
+}
+
 /// Data access for the notification center. All queries are scoped to the
 /// signed-in user and protected by own-row RLS. Failures are surfaced to the
 /// caller so screens can show retry states; background polling catches them.
@@ -99,13 +112,35 @@ class NotificationRepository {
   }
 
   Future<int> loadUnreadCount() async {
-    final rows = await _client
+    final res = await _client
         .from('notifications')
         .select('id')
         .eq('user_id', _meId)
         .eq('is_read', false)
-        .limit(99);
-    return rows.length;
+        .count(CountOption.exact);
+    return res.count;
+  }
+
+  Future<NotificationUnreadSnapshot> loadUnreadSnapshot({
+    int limit = 20,
+  }) async {
+    final me = _meId;
+    final res = await _client
+        .from('notifications')
+        .select(_columns)
+        .eq('user_id', me)
+        .eq('is_read', false)
+        .order('created_at', ascending: false)
+        .limit(limit)
+        .count(CountOption.exact);
+    final rows = res.data;
+    return NotificationUnreadSnapshot(
+      unreadCount: res.count,
+      items: [
+        for (final row in rows)
+          AppNotification.fromMap(Map<String, dynamic>.from(row)),
+      ],
+    );
   }
 
   Future<List<AppNotification>> loadNotifications({int limit = 100}) async {

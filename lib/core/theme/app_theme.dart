@@ -109,11 +109,6 @@ abstract final class AppRadius {
 }
 
 abstract final class AppTheme {
-  /// Kept for existing callers; reflects the currently selected theme.
-  static ThemeData get dark => forSpec(LoveHubThemes.byId(
-        ThemeControllerData.activeId,
-      ));
-
   static ThemeData forSpec(
     LoveHubThemeSpec spec, {
     LoveHubFontSpec? font,
@@ -477,10 +472,4 @@ abstract final class AppTheme {
       ),
     );
   }
-}
-
-/// Small bridge so [AppTheme.dark] can read the active theme id without
-/// importing the controller (which imports this file).
-abstract final class ThemeControllerData {
-  static String activeId = LoveHubThemes.defaultThemeId;
 }

@@ -45,6 +45,24 @@ class _EmailInputScreenState extends State<EmailInputScreen> {
     });
 
     try {
+      // Server-side preflight mirrors the database trigger so disposable
+      // domains are rejected before an OTP is requested.
+      try {
+        final check = await Supabase.instance.client.rpc(
+          'check_email_allowed',
+          params: {'p_email': email},
+        );
+        final rejection = EmailDomainGuard.serverRejectionMessage(check);
+        if (rejection != null) {
+          if (!mounted) return;
+          setState(() => _error = rejection);
+          return;
+        }
+      } catch (_) {
+        // If the RPC is unavailable, signInWithOtp / the signup trigger still
+        // enforce the server-side rule.
+      }
+
       await Supabase.instance.client.auth.signInWithOtp(
         email: email,
         shouldCreateUser: widget.isSignUp,
@@ -56,8 +74,15 @@ class _EmailInputScreenState extends State<EmailInputScreen> {
         ),
       );
     } on AuthException catch (e) {
-      setState(() => _error = e.message);
+      if (!mounted) return;
+      setState(
+        () => _error = EmailDomainGuard.authErrorMessage(
+          e.message,
+          fallback: 'Something went wrong. Please try again.',
+        ),
+      );
     } catch (_) {
+      if (!mounted) return;
       setState(() => _error = 'Something went wrong. Please try again.');
     } finally {
       if (mounted) setState(() => _loading = false);

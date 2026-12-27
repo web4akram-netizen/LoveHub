@@ -47,7 +47,7 @@ class _MessageBubbleState extends State<MessageBubble> {
   }
 
   Future<void> _toggleVoice() async {
-    final url = (message.mediaUrl ?? '').trim();
+    final url = message.effectiveMediaUrl.trim();
     if (url.isEmpty || _voiceLoading) return;
     setState(() {
       _voiceError = null;
@@ -90,7 +90,7 @@ class _MessageBubbleState extends State<MessageBubble> {
   }
 
   Future<void> _openImage() async {
-    final url = (message.mediaUrl ?? '').trim();
+    final url = message.effectiveMediaUrl.trim();
     if (url.isEmpty) return;
     await openMediaViewer(
       context,
@@ -289,7 +289,7 @@ class _MessageBubbleState extends State<MessageBubble> {
   }
 
   Widget _buildImageContent() {
-    final url = (message.mediaUrl ?? '').trim();
+    final url = message.effectiveMediaUrl.trim();
     if (url.isEmpty) {
       return _mediaUnavailable('Photo unavailable');
     }
@@ -328,7 +328,7 @@ class _MessageBubbleState extends State<MessageBubble> {
   }
 
   Widget _buildVoiceContent(ThemeData theme, LoveHubIcons icons) {
-    final url = (message.mediaUrl ?? '').trim();
+    final url = message.effectiveMediaUrl.trim();
     if (url.isEmpty) {
       return _mediaUnavailable('Voice message unavailable');
     }

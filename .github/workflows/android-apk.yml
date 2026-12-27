@@ -33,7 +33,6 @@ jobs:
             flutter create --platforms=android .
             # Generated template test references MyApp, which this app does not use.
             rm -f test/widget_test.dart
-            rmdir test 2>/dev/null || true
           fi
 
       - name: Configure stable release signing
@@ -240,6 +239,9 @@ jobs:
 
       - name: Analyze
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Test
+        run: flutter test
 
       - name: Build release APK
         run: |

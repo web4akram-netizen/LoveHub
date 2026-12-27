@@ -43,4 +43,29 @@ abstract final class EmailDomainGuard {
     }
     return null;
   }
+
+  /// Maps the JSON returned by the `check_email_allowed` RPC into an error
+  /// message, or null when the address is allowed.
+  static String? serverRejectionMessage(dynamic payload) {
+    if (payload is! Map) return null;
+    if (payload['ok'] == true) return null;
+    final code = (payload['error'] ?? '').toString();
+    if (code == 'DISPOSABLE_EMAIL') {
+      return 'Temporary/disposable email domains are not allowed.';
+    }
+    if (code == 'INVALID_EMAIL') return 'Enter a valid email address.';
+    return 'This email address is not allowed.';
+  }
+
+  /// Converts auth errors raised by server-side guards into friendly copy.
+  static String authErrorMessage(String raw, {required String fallback}) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return fallback;
+    final lower = trimmed.toLowerCase();
+    if (lower.contains('disposable_email') ||
+        lower.contains('disposable email')) {
+      return 'Temporary/disposable email domains are not allowed.';
+    }
+    return trimmed;
+  }
 }

@@ -29,6 +29,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   bool _loading = true;
   bool _markingAll = false;
   String? _error;
+  int _unreadCount = 0;
   final Set<String> _markingIds = <String>{};
 
   @override
@@ -37,18 +38,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     _load();
   }
 
-  int get _unreadCount =>
-      (_items ?? const <AppNotification>[]).where((n) => !n.isRead).length;
-
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final items = await _repo.loadNotifications();
+      final results = await Future.wait<dynamic>([
+        _repo.loadNotifications(),
+        _repo.loadUnreadCount(),
+      ]);
       if (!mounted) return;
-      setState(() => _items = items);
+      setState(() {
+        _items = results[0] as List<AppNotification>;
+        _unreadCount = results[1] as int;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -77,6 +81,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           for (final item in _items ?? const <AppNotification>[])
             item.copyWith(isRead: true),
         ];
+        _unreadCount = 0;
       });
       _showSnack('All notifications marked as read.');
     } catch (_) {
@@ -100,6 +105,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               else
                 item,
           ];
+          if (_unreadCount > 0) _unreadCount -= 1;
         });
       } catch (_) {
         if (mounted) _showSnack('Could not mark notification as read.');

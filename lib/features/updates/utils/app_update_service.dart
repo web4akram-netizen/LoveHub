@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,9 +11,10 @@ import 'version_compare.dart';
 
 /// Cold-start update checker.
 ///
-/// "Maybe Later" is kept in memory for the current app session only (never
-/// persisted), so the dialog appears again on every fresh cold launch until
-/// the installed version is up to date.
+/// Versions below `min_supported_version` show a blocking update dialog with
+/// no dismiss option. For optional updates, "Maybe Later" is kept in memory
+/// for the current app session only (never persisted), so the dialog appears
+/// again on every fresh cold launch until the installed version is up to date.
 class AppUpdateService {
   AppUpdateService._();
 
@@ -19,7 +22,7 @@ class AppUpdateService {
   static bool _inFlight = false;
 
   static Future<void> checkOnColdStart(BuildContext context) async {
-    if (_dismissedThisSession || _inFlight) return;
+    if (_inFlight) return;
     _inFlight = true;
 
     AppUpdateInfo? info;
@@ -41,26 +44,36 @@ class AppUpdateService {
 
     if (info == null || !info.isActive) return;
     if (currentVersion.isEmpty) return;
-    if (!isNewerVersion(info.latestVersion, currentVersion)) return;
+
+    final minSupported = info.minSupportedVersion.trim();
+    final mandatory = minSupported.isNotEmpty &&
+        isBelowMinimumVersion(currentVersion, minSupported);
+    final updateAvailable = isNewerVersion(info.latestVersion, currentVersion);
+    if (!mandatory && !updateAvailable) return;
+    if (!mandatory && _dismissedThisSession) return;
     if (!context.mounted) return;
 
     final action = await showDialog<String>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => _UpdateAvailableDialog(
-        info: info!,
-        currentVersion: currentVersion,
+      builder: (dialogContext) => PopScope(
+        canPop: false,
+        child: _UpdateAvailableDialog(
+          info: info!,
+          currentVersion: currentVersion,
+          mandatory: mandatory,
+        ),
       ),
     );
 
     if (action == 'later') {
-      _dismissedThisSession = true;
+      if (!mandatory) _dismissedThisSession = true;
       return;
     }
     if (action != 'update') return;
 
-    // Tapping Update Now opens the APK link; if it fails we keep the prompt
-    // available so the user can try again or choose Maybe Later.
+    // Tapping Update Now opens the APK link; if it fails, the same dialog is
+    // shown again (mandatory) or remains available next launch (optional).
     final url = info.apkDownloadUrl.trim();
     var launched = false;
     if (url.isNotEmpty) {
@@ -77,6 +90,11 @@ class AppUpdateService {
           content: Text('Could not open the update link. Please try again.'),
         ),
       );
+      if (mandatory) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) unawaited(checkOnColdStart(context));
+        });
+      }
     }
   }
 }
@@ -85,10 +103,12 @@ class _UpdateAvailableDialog extends StatelessWidget {
   const _UpdateAvailableDialog({
     required this.info,
     required this.currentVersion,
+    required this.mandatory,
   });
 
   final AppUpdateInfo info;
   final String currentVersion;
+  final bool mandatory;
 
   @override
   Widget build(BuildContext context) {
@@ -129,7 +149,7 @@ class _UpdateAvailableDialog extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              'Update Available',
+              mandatory ? 'Update Required' : 'Update Available',
               style: theme.textTheme.titleLarge?.copyWith(
                 fontSize: 19,
                 fontWeight: FontWeight.w800,
@@ -145,7 +165,10 @@ class _UpdateAvailableDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'A new version of LoveHub is ready.',
+              mandatory
+                  ? 'This version of LoveHub is no longer supported. '
+                      'Please install the latest update to continue.'
+                  : 'A new version of LoveHub is ready.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: AppColors.textSecondary,
                 fontSize: 13.5,
@@ -194,15 +217,16 @@ class _UpdateAvailableDialog extends StatelessWidget {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop('later'),
-          style: TextButton.styleFrom(
-            foregroundColor: AppColors.textSecondary,
+        if (!mandatory)
+          TextButton(
+            onPressed: () => Navigator.of(context).pop('later'),
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.textSecondary,
+            ),
+            child: const Text('Maybe Later'),
           ),
-          child: const Text('Maybe Later'),
-        ),
         GradientButton(
-          label: 'Update Now',
+          label: mandatory ? 'Update Now (Required)' : 'Update Now',
           icon: Icons.download_rounded,
           onPressed: () => Navigator.of(context).pop('update'),
           expand: false,

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/storage/storage_utils.dart';
 import 'profile_details.dart';
 
 export 'profile_details.dart';
@@ -184,13 +185,14 @@ class ProfileRepository {
   }) async {
     final ext = fileExtension.toLowerCase().replaceAll('.', '');
     final safeExt = ext.isEmpty ? 'jpg' : ext;
-    final path = '$userId/avatar.$safeExt';
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final path = '$userId/avatar_$stamp.$safeExt';
 
     await _client.storage.from(avatarBucket).uploadBinary(
           path,
           bytes,
           fileOptions: FileOptions(
-            upsert: true,
+            upsert: false,
             cacheControl: '3600',
             contentType: _contentType(safeExt),
           ),
@@ -199,46 +201,64 @@ class ProfileRepository {
     return _client.storage.from(avatarBucket).getPublicUrl(path);
   }
 
+  /// Removes a previous avatar object after a successful profile update, or
+  /// the newly uploaded object when the profile save fails.
+  Future<void> deleteAvatarUrl(
+    String avatarUrl, {
+    required String userId,
+  }) async {
+    await removeStorageObjectByUrl(
+      _client,
+      avatarBucket,
+      avatarUrl,
+      ownerPrefix: userId,
+    );
+  }
+
   /// Counts for the profile stats tiles (best-effort; callers handle errors).
   Future<int> loadConnectionsCount() async {
     final me = _client.auth.currentUser;
     if (me == null) throw StateError('Not signed in.');
-    final rows = await _client
+    final res = await _client
         .from('user_connections')
         .select('id')
         .eq('status', 'accepted')
-        .or('sender_id.eq.${me.id},receiver_id.eq.${me.id}');
-    return rows.length;
+        .or('sender_id.eq.${me.id},receiver_id.eq.${me.id}')
+        .count(CountOption.exact);
+    return res.count;
   }
 
   Future<int> loadPostsCount() async {
     final me = _client.auth.currentUser;
     if (me == null) throw StateError('Not signed in.');
-    final rows = await _client
+    final res = await _client
         .from('posts')
         .select('id')
-        .eq('author_id', me.id);
-    return rows.length;
+        .eq('author_id', me.id)
+        .count(CountOption.exact);
+    return res.count;
   }
 
   Future<int> loadBlockedCount() async {
     final me = _client.auth.currentUser;
     if (me == null) throw StateError('Not signed in.');
-    final rows = await _client
+    final res = await _client
         .from('user_blocks')
         .select('blocked_id')
-        .eq('blocker_id', me.id);
-    return rows.length;
+        .eq('blocker_id', me.id)
+        .count(CountOption.exact);
+    return res.count;
   }
 
   Future<int> loadSavedCount() async {
     final me = _client.auth.currentUser;
     if (me == null) throw StateError('Not signed in.');
-    final rows = await _client
+    final res = await _client
         .from('saved_posts')
         .select('post_id')
-        .eq('user_id', me.id);
-    return rows.length;
+        .eq('user_id', me.id)
+        .count(CountOption.exact);
+    return res.count;
   }
 
   Future<void> updateSafetySetting({
