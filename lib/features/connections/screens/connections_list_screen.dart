@@ -11,7 +11,7 @@ import '../../profile/screens/user_profile_screen.dart';
 import '../utils/connection_repository.dart';
 import 'connection_requests_screen.dart';
 
-/// Dedicated list of all accepted connections with quick Chat and Unfriend.
+/// Dedicated list of all accepted connections with quick Chat and Disconnect.
 class ConnectionsListScreen extends StatefulWidget {
   const ConnectionsListScreen({super.key});
 
@@ -113,9 +113,9 @@ class _ConnectionsListScreenState extends State<ConnectionsListScreen> {
           borderRadius: BorderRadius.circular(22),
           side: BorderSide(color: AppColors.primary.withOpacity(0.3)),
         ),
-        title: Text('Unfriend ${user.displayName}?'),
+        title: Text('Disconnect ${user.displayName}?'),
         content: const Text(
-          'Unlimited chat will end and the 5-message reply limit will apply '
+          'Your connection will end and the 5-message reply limit will apply '
           'again. You can send a new connection request later.',
         ),
         actions: [
@@ -129,7 +129,7 @@ class _ConnectionsListScreenState extends State<ConnectionsListScreen> {
               foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Unfriend'),
+            child: const Text('Disconnect'),
           ),
         ],
       ),
@@ -263,7 +263,7 @@ class _ConnectionsListScreenState extends State<ConnectionsListScreen> {
             icon: Icons.people_outline_rounded,
             title: 'No connections yet',
             message:
-                'Accept a connection request or send one from Discover. Once connected, you both unlock unlimited chat.',
+                'Accept a connection request or send one from Discover. Once connected, you can message without the 5-message reply limit.',
           ),
         ],
       );
@@ -368,7 +368,7 @@ class _ConnectionsListScreenState extends State<ConnectionsListScreen> {
                     ),
                   ),
                   child: busy
-                      ? const SizedBox(
+                      ?       SizedBox(
                           width: 14,
                           height: 14,
                           child: CircularProgressIndicator(

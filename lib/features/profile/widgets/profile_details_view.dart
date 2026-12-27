@@ -83,7 +83,7 @@ class ProfileDetailsSection extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Icon(
+                        Icon(
                     Icons.interests_outlined,
                     size: 15,
                     color: AppColors.accent,
@@ -118,7 +118,7 @@ class ProfileDetailsSection extends StatelessWidget {
                       ),
                       child: Text(
                         hobby,
-                        style: const TextStyle(
+                        style:       TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,

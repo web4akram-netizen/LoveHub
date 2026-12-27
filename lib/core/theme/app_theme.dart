@@ -1,72 +1,103 @@
 import 'package:flutter/material.dart';
 
-/// LoveHub premium romantic dark palette (rose/crimson on warm dark).
-abstract final class AppColors {
-  static const background = Color(0xFF0F0A0D);
-  static const backgroundDeep = Color(0xFF090507);
-  static const surface = Color(0xFF160F13);
-  static const surfaceHigh = Color(0xFF1F151B);
-  static const surfaceGlass = Color(0xFF241820);
-  static const primary = Color(0xFFFF2A55);
-  static const primaryDeep = Color(0xFFE91E63);
-  static const primaryLight = Color(0xFFFF4081);
-  static const accent = Color(0xFFFF7A99);
-  static const textPrimary = Color(0xFFFFF7F9);
-  static const textSecondary = Color(0xFFD9C7CD);
-  static const textMuted = Color(0xFF9D8A91);
-  static const border = Color(0xFF2D2027);
-  static const borderSoft = Color(0xFF241920);
-  static const success = Color(0xFF39E58C);
-  static const purple = Color(0xFFA78BFA);
-  static const error = Color(0xFFFF4D6D);
-  static const warning = Color(0xFFFFB454);
+import 'lovehub_themes.dart';
 
-  // Backwards compatible aliases used by older widgets.
-  static const secondary = primaryDeep;
+/// LoveHub's active color palette, provided by the selected theme. Every
+/// widget reads colors through these getters so changing the theme recolors
+/// the whole app without touching individual screens.
+abstract final class AppColors {
+  static LoveHubPalette _palette = LoveHubThemes.defaultTheme.palette;
+
+  static void activatePalette(LoveHubPalette palette) {
+    _palette = palette;
+  }
+
+  static Color get background => _palette.background;
+  static Color get backgroundDeep => _palette.backgroundDeep;
+  static Color get backgroundTop => _palette.backgroundTop;
+  static Color get surface => _palette.surface;
+  static Color get surfaceHigh => _palette.surfaceHigh;
+  static Color get surfaceGlass => _palette.surfaceGlass;
+  static Color get inputFill => _palette.inputFill;
+  static Color get primary => _palette.primary;
+  static Color get primaryDeep => _palette.primaryDeep;
+  static Color get primaryLight => _palette.primaryLight;
+  static Color get accent => _palette.accent;
+  static Color get chipText => _palette.chipText;
+  static Color get textPrimary => _palette.textPrimary;
+  static Color get textSecondary => _palette.textSecondary;
+  static Color get textMuted => _palette.textMuted;
+  static Color get border => _palette.border;
+  static Color get borderSoft => _palette.borderSoft;
+  static Color get success => _palette.success;
+  static Color get purple => _palette.purple;
+  static Color get error => _palette.error;
+  static Color get warning => _palette.warning;
+
+  // Backwards compatible alias used by older widgets.
+  static Color get secondary => _palette.primaryDeep;
 }
 
 abstract final class AppGradients {
-  static const primaryButton = LinearGradient(
-    begin: Alignment.centerLeft,
-    end: Alignment.centerRight,
-    colors: [Color(0xFFFF5C7A), Color(0xFFFF2A55), Color(0xFFE91E63)],
-  );
+  static LoveHubPalette get _p => AppColors._palette;
 
-  static const primarySoft = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFFF5C7A), Color(0xFFE91E63)],
-  );
+  static LinearGradient get primaryButton => LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [_p.buttonStart, _p.primary, _p.buttonEnd],
+      );
 
-  static const card = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF1F151B), Color(0xFF150E12)],
-  );
+  static LinearGradient get primarySoft => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [_p.primaryLight, _p.primary],
+      );
 
-  static const cardElevated = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF261920), Color(0xFF170F14)],
-  );
+  static LinearGradient get card => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [_p.cardTop, _p.cardBottom],
+      );
 
-  static const avatarRing = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFFF8FA8), Color(0xFFFF2A55), Color(0xFFB15CFF)],
-  );
+  static LinearGradient get cardElevated => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [_p.cardElevatedTop, _p.cardElevatedBottom],
+      );
 
-  static const heart = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFFF8AA3), Color(0xFFFF2A55), Color(0xFFE91E63)],
-  );
+  static LinearGradient get avatarRing => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [_p.avatarRingStart, _p.avatarRingMid, _p.avatarRingEnd],
+      );
 
-  static const purplePill = LinearGradient(
-    begin: Alignment.centerLeft,
-    end: Alignment.centerRight,
-    colors: [Color(0xFF3B2458), Color(0xFF2A1A3D)],
-  );
+  static LinearGradient get heart => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [_p.avatarRingStart, _p.primary, _p.primaryDeep],
+      );
+
+  static LinearGradient get purplePill => LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [
+          _p.purpleDeep,
+          Color.lerp(_p.purpleDeep, _p.backgroundDeep, 0.42)!,
+        ],
+      );
+
+  static LinearGradient get navBackground => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [_p.navTop, _p.navBottom],
+      );
+
+  static LinearGradient get background => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [_p.backgroundTop, _p.background, _p.backgroundDeep],
+        stops: const [0, 0.48, 1],
+      );
 }
 
 abstract final class AppRadius {
@@ -78,104 +109,119 @@ abstract final class AppRadius {
 }
 
 abstract final class AppTheme {
-  static ThemeData get dark {
+  /// Kept for existing callers; reflects the currently selected theme.
+  static ThemeData get dark => forSpec(LoveHubThemes.byId(
+        ThemeControllerData.activeId,
+      ));
+
+  static ThemeData forSpec(LoveHubThemeSpec spec) {
+    AppColors.activatePalette(spec.palette);
+    final p = spec.palette;
+    final bodyFont = spec.fontFamily;
+    final headingFont = spec.headingFontFamily ?? spec.fontFamily;
+
+    TextStyle? heading(TextStyle? style) => headingFont == null
+        ? style
+        : style?.copyWith(fontFamily: headingFont);
+
     final base = ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      fontFamily: bodyFont,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: AppColors.primary,
+        seedColor: p.primary,
         brightness: Brightness.dark,
       ).copyWith(
-        primary: AppColors.primary,
+        primary: p.primary,
         onPrimary: Colors.white,
-        secondary: AppColors.primaryLight,
+        secondary: p.primaryLight,
         onSecondary: Colors.white,
-        tertiary: AppColors.success,
+        tertiary: p.success,
         onTertiary: const Color(0xFF04160D),
-        surface: AppColors.surface,
-        onSurface: AppColors.textPrimary,
-        error: AppColors.error,
+        surface: p.surface,
+        onSurface: p.textPrimary,
+        error: p.error,
         onError: Colors.white,
-        outline: AppColors.border,
-        outlineVariant: AppColors.borderSoft,
+        outline: p.border,
+        outlineVariant: p.borderSoft,
       ),
     );
 
     final textTheme = base.textTheme
         .apply(
-          bodyColor: AppColors.textPrimary,
-          displayColor: AppColors.textPrimary,
+          bodyColor: p.textPrimary,
+          displayColor: p.textPrimary,
         )
         .copyWith(
-          headlineLarge: base.textTheme.headlineLarge?.copyWith(
-            color: AppColors.textPrimary,
+          headlineLarge: heading(base.textTheme.headlineLarge?.copyWith(
+            color: p.textPrimary,
             fontWeight: FontWeight.w800,
             fontSize: 30,
             height: 1.12,
             letterSpacing: -0.8,
-          ),
-          headlineMedium: base.textTheme.headlineMedium?.copyWith(
-            color: AppColors.textPrimary,
+          )),
+          headlineMedium: heading(base.textTheme.headlineMedium?.copyWith(
+            color: p.textPrimary,
             fontWeight: FontWeight.w800,
             fontSize: 27,
             height: 1.15,
             letterSpacing: -0.6,
-          ),
-          headlineSmall: base.textTheme.headlineSmall?.copyWith(
-            color: AppColors.textPrimary,
+          )),
+          headlineSmall: heading(base.textTheme.headlineSmall?.copyWith(
+            color: p.textPrimary,
             fontWeight: FontWeight.w800,
             fontSize: 23,
             height: 1.18,
             letterSpacing: -0.4,
-          ),
-          titleLarge: base.textTheme.titleLarge?.copyWith(
-            color: AppColors.textPrimary,
+          )),
+          titleLarge: heading(base.textTheme.titleLarge?.copyWith(
+            color: p.textPrimary,
             fontWeight: FontWeight.w700,
             fontSize: 20,
             height: 1.2,
-          ),
-          titleMedium: base.textTheme.titleMedium?.copyWith(
-            color: AppColors.textPrimary,
+          )),
+          titleMedium: heading(base.textTheme.titleMedium?.copyWith(
+            color: p.textPrimary,
             fontWeight: FontWeight.w600,
             fontSize: 16,
             height: 1.25,
-          ),
-          titleSmall: base.textTheme.titleSmall?.copyWith(
-            color: AppColors.textPrimary,
+          )),
+          titleSmall: heading(base.textTheme.titleSmall?.copyWith(
+            color: p.textPrimary,
             fontWeight: FontWeight.w600,
             fontSize: 14,
             height: 1.3,
-          ),
+          )),
           bodyLarge: base.textTheme.bodyLarge?.copyWith(
-            color: AppColors.textPrimary,
+            color: p.textPrimary,
             fontWeight: FontWeight.w400,
             fontSize: 15,
             height: 1.5,
           ),
           bodyMedium: base.textTheme.bodyMedium?.copyWith(
-            color: AppColors.textPrimary,
+            color: p.textPrimary,
             fontWeight: FontWeight.w400,
             fontSize: 14,
             height: 1.5,
           ),
           bodySmall: base.textTheme.bodySmall?.copyWith(
-            color: AppColors.textSecondary,
+            color: p.textSecondary,
             fontWeight: FontWeight.w400,
             fontSize: 12,
             height: 1.4,
           ),
           labelLarge: base.textTheme.labelLarge?.copyWith(
-            color: AppColors.textPrimary,
+            color: p.textPrimary,
             fontWeight: FontWeight.w600,
             fontSize: 14,
           ),
           labelMedium: base.textTheme.labelMedium?.copyWith(
-            color: AppColors.textSecondary,
+            color: p.textSecondary,
             fontWeight: FontWeight.w600,
             fontSize: 12,
           ),
           labelSmall: base.textTheme.labelSmall?.copyWith(
-            color: AppColors.textMuted,
+            color: p.textMuted,
             fontWeight: FontWeight.w500,
             fontSize: 11,
             letterSpacing: 0.3,
@@ -198,73 +244,73 @@ abstract final class AppTheme {
 
     return base.copyWith(
       textTheme: textTheme,
-      scaffoldBackgroundColor: AppColors.background,
-      canvasColor: AppColors.background,
-      splashColor: AppColors.primary.withOpacity(0.12),
-      highlightColor: AppColors.primary.withOpacity(0.06),
-      dividerColor: AppColors.borderSoft,
-      iconTheme: const IconThemeData(color: AppColors.textSecondary, size: 22),
+      scaffoldBackgroundColor: p.background,
+      canvasColor: p.background,
+      splashColor: p.primary.withOpacity(0.12),
+      highlightColor: p.primary.withOpacity(0.06),
+      dividerColor: p.borderSoft,
+      iconTheme: IconThemeData(color: p.textSecondary, size: 22),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
-        foregroundColor: AppColors.textPrimary,
-        iconTheme: const IconThemeData(color: AppColors.textPrimary, size: 23),
+        foregroundColor: p.textPrimary,
+        iconTheme: IconThemeData(color: p.textPrimary, size: 23),
         titleTextStyle: textTheme.titleLarge?.copyWith(
           fontWeight: FontWeight.w700,
           fontSize: 18,
         ),
       ),
-      cardTheme: const CardThemeData(
-        color: AppColors.surface,
+      cardTheme: CardThemeData(
+        color: p.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(AppRadius.card)),
-          side: BorderSide(color: AppColors.border),
+          borderRadius: const BorderRadius.all(Radius.circular(AppRadius.card)),
+          side: BorderSide(color: p.border),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFF1A1117),
+        fillColor: p.inputFill,
         isDense: false,
         hintStyle: textTheme.bodyMedium?.copyWith(
-          color: AppColors.textMuted.withOpacity(0.75),
+          color: p.textMuted.withOpacity(0.75),
         ),
         labelStyle: textTheme.bodyMedium?.copyWith(
-          color: AppColors.textSecondary,
+          color: p.textSecondary,
         ),
         floatingLabelStyle: textTheme.bodySmall?.copyWith(
-          color: AppColors.primaryLight,
+          color: p.primaryLight,
           fontWeight: FontWeight.w600,
         ),
-        prefixIconColor: AppColors.accent.withOpacity(0.9),
-        suffixIconColor: AppColors.textMuted,
+        prefixIconColor: p.accent.withOpacity(0.9),
+        suffixIconColor: p.textMuted,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 16,
         ),
-        border: outline(AppColors.border),
-        enabledBorder: outline(AppColors.border),
-        focusedBorder: outline(AppColors.primary, width: 1.4),
-        errorBorder: outline(AppColors.error),
-        focusedErrorBorder: outline(AppColors.error, width: 1.4),
-        disabledBorder: outline(AppColors.borderSoft),
-        helperStyle: textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
+        border: outline(p.border),
+        enabledBorder: outline(p.border),
+        focusedBorder: outline(p.primary, width: 1.4),
+        errorBorder: outline(p.error),
+        focusedErrorBorder: outline(p.error, width: 1.4),
+        disabledBorder: outline(p.borderSoft),
+        helperStyle: textTheme.bodySmall?.copyWith(color: p.textMuted),
         errorStyle: textTheme.bodySmall?.copyWith(
           color: const Color(0xFFFF8FA6),
           fontWeight: FontWeight.w500,
         ),
-        counterStyle: textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
+        counterStyle: textTheme.bodySmall?.copyWith(color: p.textMuted),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primary,
+          backgroundColor: p.primary,
           foregroundColor: Colors.white,
-          disabledBackgroundColor: AppColors.primary.withOpacity(0.28),
+          disabledBackgroundColor: p.primary.withOpacity(0.28),
           disabledForegroundColor: Colors.white60,
           minimumSize: const Size(64, 50),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -277,7 +323,7 @@ abstract final class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
+          backgroundColor: p.primary,
           foregroundColor: Colors.white,
           elevation: 0,
           minimumSize: const Size(64, 50),
@@ -289,11 +335,11 @@ abstract final class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.textPrimary,
-          disabledForegroundColor: AppColors.textMuted,
+          foregroundColor: p.textPrimary,
+          disabledForegroundColor: p.textMuted,
           minimumSize: const Size(64, 50),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-          side: const BorderSide(color: AppColors.border, width: 1.1),
+          side: BorderSide(color: p.border, width: 1.1),
           shape: buttonShape,
           textStyle: textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.w600,
@@ -303,7 +349,7 @@ abstract final class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.primaryLight,
+          foregroundColor: p.primaryLight,
           textStyle: textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.w600,
             fontSize: 14,
@@ -314,15 +360,15 @@ abstract final class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: AppColors.surfaceHigh,
-        selectedColor: AppColors.primary,
-        disabledColor: AppColors.surface,
-        side: const BorderSide(color: AppColors.border),
+        backgroundColor: p.surfaceHigh,
+        selectedColor: p.primary,
+        disabledColor: p.surface,
+        side: BorderSide(color: p.border),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(AppRadius.pill)),
         ),
         labelStyle: textTheme.bodySmall?.copyWith(
-          color: AppColors.textSecondary,
+          color: p.textSecondary,
           fontWeight: FontWeight.w600,
           fontSize: 12.5,
         ),
@@ -338,93 +384,99 @@ abstract final class AppTheme {
         thumbColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
               ? Colors.white
-              : AppColors.textMuted,
+              : p.textMuted,
         ),
         trackColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? AppColors.primary
-              : AppColors.surfaceHigh,
+              ? p.primary
+              : p.surfaceHigh,
         ),
         trackOutlineColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? AppColors.primary
-              : AppColors.border,
+              ? p.primary
+              : p.border,
         ),
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       checkboxTheme: CheckboxThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-        side: const BorderSide(color: AppColors.border, width: 1.6),
+        side: BorderSide(color: p.border, width: 1.6),
         fillColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? AppColors.primary
+              ? p.primary
               : Colors.transparent,
         ),
         checkColor: const WidgetStatePropertyAll(Colors.white),
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      dividerTheme: const DividerThemeData(
-        color: AppColors.borderSoft,
+      dividerTheme: DividerThemeData(
+        color: p.borderSoft,
         thickness: 1,
         space: 1,
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: AppColors.surface,
+        backgroundColor: p.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: AppColors.border),
+          side: BorderSide(color: p.border),
         ),
         titleTextStyle: textTheme.titleLarge,
         contentTextStyle: textTheme.bodyMedium?.copyWith(
-          color: AppColors.textSecondary,
+          color: p.textSecondary,
         ),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: AppColors.surface,
-        modalBackgroundColor: AppColors.surface,
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: p.surface,
+        modalBackgroundColor: p.surface,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
-        dragHandleColor: AppColors.border,
-        shape: RoundedRectangleBorder(
+        dragHandleColor: p.border,
+        shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: AppColors.surfaceHigh,
+        backgroundColor: p.surfaceHigh,
         contentTextStyle: textTheme.bodyMedium?.copyWith(
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
         ),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppColors.border),
+          side: BorderSide(color: p.border),
         ),
         elevation: 0,
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: AppColors.primary,
-        linearTrackColor: AppColors.surfaceHigh,
-        circularTrackColor: AppColors.surfaceHigh,
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: p.primary,
+        linearTrackColor: p.surfaceHigh,
+        circularTrackColor: p.surfaceHigh,
       ),
       textSelectionTheme: TextSelectionThemeData(
-        cursorColor: AppColors.primary,
-        selectionColor: AppColors.primary.withOpacity(0.3),
-        selectionHandleColor: AppColors.primary,
+        cursorColor: p.primary,
+        selectionColor: p.primary.withOpacity(0.3),
+        selectionHandleColor: p.primary,
       ),
       datePickerTheme: DatePickerThemeData(
-        backgroundColor: AppColors.surface,
+        backgroundColor: p.surface,
         surfaceTintColor: Colors.transparent,
-        headerBackgroundColor: AppColors.surfaceHigh,
-        headerForegroundColor: AppColors.textPrimary,
-        dividerColor: AppColors.borderSoft,
+        headerBackgroundColor: p.surfaceHigh,
+        headerForegroundColor: p.textPrimary,
+        dividerColor: p.borderSoft,
         cancelButtonStyle: TextButton.styleFrom(
-          foregroundColor: AppColors.textSecondary,
+          foregroundColor: p.textSecondary,
         ),
         confirmButtonStyle: TextButton.styleFrom(
-          foregroundColor: AppColors.primaryLight,
+          foregroundColor: p.primaryLight,
         ),
       ),
     );
   }
+}
+
+/// Small bridge so [AppTheme.dark] can read the active theme id without
+/// importing the controller (which imports this file).
+abstract final class ThemeControllerData {
+  static String activeId = LoveHubThemes.defaultThemeId;
 }

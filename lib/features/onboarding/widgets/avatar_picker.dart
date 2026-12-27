@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/lovehub_widgets.dart';
 
 class AvatarPicker extends StatelessWidget {
   const AvatarPicker({
@@ -50,7 +49,7 @@ class AvatarPicker extends StatelessWidget {
                   ),
                   child: Container(
                     padding: const EdgeInsets.all(3),
-                    decoration: const BoxDecoration(
+                    decoration:       BoxDecoration(
                       color: AppColors.background,
                       shape: BoxShape.circle,
                     ),

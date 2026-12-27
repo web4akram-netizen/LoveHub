@@ -192,7 +192,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                             user?.displayName ?? widget.initialName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style:       TextStyle(
                               color: AppColors.textMuted,
                               fontSize: 11,
                             ),
@@ -258,7 +258,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
+                        Icon(
                     Icons.block_rounded,
                     color: AppColors.error,
                     size: 20,
@@ -280,7 +280,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                         Text(
                           '${user.suspendedReason.isEmpty ? 'No reason recorded.' : user.suspendedReason}'
                           '${user.suspendedAt == null ? '' : '\nSince ${adminFormatDateTime(user.suspendedAt)}'}',
-                          style: const TextStyle(
+                          style:       TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 11.5,
                             height: 1.4,
@@ -309,7 +309,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
           ),
           if (detail == null && _loading) ...[
             const SizedBox(height: 16),
-            const Center(
+                  Center(
               child: SizedBox(
                 width: 24,
                 height: 24,
@@ -517,7 +517,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
           const SizedBox(height: 20),
           SectionLabel('Reports against (${detail?.reportsAgainst.length ?? 0})'),
           if (detail == null)
-            const Padding(
+                  Padding(
               padding: EdgeInsets.symmetric(vertical: 14),
               child: Center(
                 child: Text(
@@ -527,7 +527,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
               ),
             )
           else if (detail.reportsAgainst.isEmpty)
-            const _InlineEmpty(
+                  _InlineEmpty(
               icon: Icons.verified_rounded,
               color: AppColors.success,
               text: 'No reports have been filed against this user.',
@@ -549,7 +549,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                         const Spacer(),
                         Text(
                           adminFormatDateTime(report.createdAt),
-                          style: const TextStyle(
+                          style:       TextStyle(
                             color: AppColors.textMuted,
                             fontSize: 10.5,
                           ),
@@ -561,7 +561,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                       report.reason.isEmpty
                           ? 'No reason provided.'
                           : report.reason,
-                      style: const TextStyle(
+                      style:       TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 12.5,
                         height: 1.4,
@@ -571,7 +571,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                     Text(
                       'By ${report.reporterDisplayName}'
                       '${report.reporterEmail.isEmpty ? '' : ' • ${report.reporterEmail}'}',
-                      style: const TextStyle(
+                      style:       TextStyle(
                         color: AppColors.textMuted,
                         fontSize: 11,
                       ),
@@ -580,7 +580,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                       const SizedBox(height: 6),
                       Text(
                         'Admin note: ${report.adminNote}',
-                        style: const TextStyle(
+                        style:       TextStyle(
                           color: AppColors.accent,
                           fontSize: 11,
                           height: 1.4,
@@ -595,7 +595,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
           const SizedBox(height: 20),
           SectionLabel('Recent posts (${detail?.recentPosts.length ?? 0})'),
           if (detail == null)
-            const Padding(
+                  Padding(
               padding: EdgeInsets.symmetric(vertical: 14),
               child: Center(
                 child: Text(
@@ -605,7 +605,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
               ),
             )
           else if (detail.recentPosts.isEmpty)
-            const _InlineEmpty(
+                  _InlineEmpty(
               icon: Icons.dynamic_feed_outlined,
               color: AppColors.accent,
               text: 'This user has not posted anything yet.',
@@ -624,7 +624,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                           : post.body.trim(),
                       maxLines: 4,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style:       TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 12.5,
                         height: 1.42,
@@ -632,7 +632,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                     ),
                     if (post.imageUrl.isNotEmpty) ...[
                       const SizedBox(height: 6),
-                      const AdminStatusPill(
+                            AdminStatusPill(
                         label: 'Includes photo',
                         color: AppColors.primaryLight,
                         icon: Icons.image_rounded,
@@ -649,7 +649,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                         const SizedBox(width: 4),
                         Text(
                           '${post.likeCount}',
-                          style: const TextStyle(
+                          style:       TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -659,7 +659,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                         Expanded(
                           child: Text(
                             adminFormatDateTime(post.createdAt),
-                            style: const TextStyle(
+                            style:       TextStyle(
                               color: AppColors.textMuted,
                               fontSize: 10.5,
                             ),
@@ -721,7 +721,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                       user.displayName,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style:       TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -733,7 +733,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                       user.email.isEmpty ? 'Email hidden' : user.email,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style:       TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 12,
                       ),
@@ -744,12 +744,12 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                       runSpacing: 5,
                       children: [
                         if (user.isOnline)
-                          const AdminStatusPill(
+                                AdminStatusPill(
                             label: 'Online',
                             color: AppColors.success,
                           ),
                         if (user.isSuspended)
-                          const AdminStatusPill(
+                                AdminStatusPill(
                             label: 'Suspended',
                             color: AppColors.error,
                           ),
@@ -807,7 +807,7 @@ class _InlineEmpty extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
+              style:       TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 12,
                 height: 1.4,
@@ -844,7 +844,7 @@ class _CountTile extends StatelessWidget {
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style:       TextStyle(
               color: AppColors.textPrimary,
               fontSize: 19,
               fontWeight: FontWeight.w800,
@@ -856,7 +856,7 @@ class _CountTile extends StatelessWidget {
             label,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style:       TextStyle(
               color: AppColors.textMuted,
               fontSize: 10.5,
               fontWeight: FontWeight.w500,
@@ -924,7 +924,7 @@ class _SuspendDialogState extends State<_SuspendDialog> {
                 ? 'Suspended users cannot post, send messages, connect, '
                     'appear in Discover, or start new actions.'
                 : 'This user will be able to use LoveHub normally again.',
-            style: const TextStyle(
+            style:       TextStyle(
               color: AppColors.textSecondary,
               fontSize: 13,
               height: 1.4,
@@ -935,13 +935,13 @@ class _SuspendDialogState extends State<_SuspendDialog> {
             TextField(
               controller: _reasonController,
               maxLines: 2,
-              style: const TextStyle(
+              style:       TextStyle(
                 color: AppColors.textPrimary,
                 fontSize: 13,
               ),
               decoration: InputDecoration(
                 hintText: 'Reason (optional, kept for admin records)',
-                hintStyle: const TextStyle(
+                hintStyle:       TextStyle(
                   color: AppColors.textMuted,
                   fontSize: 12,
                 ),
@@ -949,11 +949,11 @@ class _SuspendDialogState extends State<_SuspendDialog> {
                 fillColor: AppColors.surfaceHigh,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: AppColors.border),
+                  borderSide:       BorderSide(color: AppColors.border),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: AppColors.border),
+                  borderSide:       BorderSide(color: AppColors.border),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),

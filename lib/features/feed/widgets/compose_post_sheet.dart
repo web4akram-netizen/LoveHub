@@ -11,15 +11,26 @@ class ComposeResult {
     required this.body,
     this.imageBytes,
     this.imageExtension,
+    this.removeImage = false,
   });
 
   final String body;
   final Uint8List? imageBytes;
   final String? imageExtension;
+  final bool removeImage;
 }
 
 class ComposePostSheet extends StatefulWidget {
-  const ComposePostSheet({super.key});
+  const ComposePostSheet({
+    super.key,
+    this.initialBody = '',
+    this.initialImageUrl = '',
+    this.isEditing = false,
+  });
+
+  final String initialBody;
+  final String initialImageUrl;
+  final bool isEditing;
 
   @override
   State<ComposePostSheet> createState() => _ComposePostSheetState();
@@ -30,8 +41,19 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
   final _picker = ImagePicker();
   Uint8List? _imageBytes;
   String? _imageExtension;
+  String? _existingImageUrl;
+  bool _removeImage = false;
   bool _submitting = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.text = widget.initialBody;
+    if (widget.initialImageUrl.trim().isNotEmpty) {
+      _existingImageUrl = widget.initialImageUrl.trim();
+    }
+  }
 
   @override
   void dispose() {
@@ -54,6 +76,7 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
       setState(() {
         _imageBytes = bytes;
         _imageExtension = ext;
+        _removeImage = false;
         _error = null;
       });
     } catch (_) {
@@ -64,7 +87,8 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
 
   void _submit() {
     final body = _controller.text.trim();
-    if (body.isEmpty && _imageBytes == null) {
+    final hasExistingImage = !_removeImage && _existingImageUrl != null;
+    if (body.isEmpty && _imageBytes == null && !hasExistingImage) {
       setState(() => _error = 'Write something or add a photo.');
       return;
     }
@@ -77,8 +101,28 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
         body: body,
         imageBytes: _imageBytes,
         imageExtension: _imageExtension,
+        removeImage: widget.isEditing &&
+            _imageBytes == null &&
+            _removeImage &&
+            widget.initialImageUrl.trim().isNotEmpty,
       ),
     );
+  }
+
+  void _clearImage() {
+    if (_imageBytes != null) {
+      setState(() {
+        _imageBytes = null;
+        _imageExtension = null;
+      });
+      return;
+    }
+    if (_existingImageUrl != null) {
+      setState(() {
+        _existingImageUrl = null;
+        _removeImage = true;
+      });
+    }
   }
 
   @override
@@ -102,7 +146,7 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
                 const GlowHeartMark(size: 32),
                 const SizedBox(width: 8),
                 Text(
-                  'Create post',
+                  widget.isEditing ? 'Edit post' : 'Create post',
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
@@ -140,30 +184,42 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  if (_imageBytes != null)
+                  if (_imageBytes != null ||
+                      (!_removeImage && _existingImageUrl != null))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Stack(
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(14),
-                            child: Image.memory(
-                              _imageBytes!,
-                              height: 190,
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                            ),
+                            child: _imageBytes != null
+                                ? Image.memory(
+                                    _imageBytes!,
+                                    height: 190,
+                                    width: double.infinity,
+                                    fit: BoxFit.cover,
+                                  )
+                                : Image.network(
+                                    _existingImageUrl!,
+                                    height: 190,
+                                    width: double.infinity,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => Container(
+                                      height: 190,
+                                      alignment: Alignment.center,
+                                      color: AppColors.surfaceHigh,
+                                      child: Icon(
+                                        Icons.broken_image_outlined,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
                           ),
                           Positioned(
                             top: 8,
                             right: 8,
                             child: GestureDetector(
-                              onTap: _submitting
-                                  ? null
-                                  : () => setState(() {
-                                        _imageBytes = null;
-                                        _imageExtension = null;
-                                      }),
+                              onTap: _submitting ? null : _clearImage,
                               child: Container(
                                 width: 30,
                                 height: 30,
@@ -201,7 +257,7 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(
+                                Icon(
                             Icons.add_photo_alternate_outlined,
                             size: 19,
                             color: AppColors.accent,
@@ -209,7 +265,9 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              _imageBytes == null
+                              _imageBytes == null &&
+                                      (_removeImage ||
+                                          _existingImageUrl == null)
                                   ? 'Add a photo to your post'
                                   : 'Photo added — tap to replace',
                               style: theme.textTheme.labelMedium?.copyWith(
@@ -219,7 +277,7 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
                               ),
                             ),
                           ),
-                          const Icon(
+                                Icon(
                             Icons.chevron_right_rounded,
                             size: 18,
                             color: AppColors.accent,
@@ -245,15 +303,19 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
             Row(
               children: [
                 Text(
-                  'Your post is visible to the community',
+                  widget.isEditing
+                      ? 'Changes are visible to the community'
+                      : 'Your post is visible to the community',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: AppColors.textMuted,
                   ),
                 ),
                 const Spacer(),
                 GradientButton(
-                  label: 'Post',
-                  icon: Icons.send_rounded,
+                  label: widget.isEditing ? 'Save' : 'Post',
+                  icon: widget.isEditing
+                      ? Icons.check_rounded
+                      : Icons.send_rounded,
                   onPressed: _submitting ? null : _submit,
                   expand: false,
                   height: 44,

@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../../../core/widgets/media_viewer_screen.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../profile/screens/user_profile_screen.dart';
 import '../utils/feed_repository.dart';
+import 'compose_post_sheet.dart';
 
 class PostCard extends StatefulWidget {
   const PostCard({
@@ -13,11 +18,15 @@ class PostCard extends StatefulWidget {
     required this.post,
     this.onMessage,
     this.onSavedChanged,
+    this.onUpdated,
+    this.onDeleted,
   });
 
   final FeedPost post;
   final VoidCallback? onMessage;
   final ValueChanged<bool>? onSavedChanged;
+  final ValueChanged<FeedPost>? onUpdated;
+  final VoidCallback? onDeleted;
 
   @override
   State<PostCard> createState() => _PostCardState();
@@ -29,7 +38,13 @@ class _PostCardState extends State<PostCard> {
   late int _likeCount;
   bool _likeBusy = false;
   bool _savedBusy = false;
+  bool _menuBusy = false;
   late bool _saved;
+  late String _body;
+  late String _imageUrl;
+
+  String? get _myId => Supabase.instance.client.auth.currentUser?.id;
+  bool get _isOwner => _myId != null && _myId == widget.post.authorId;
 
   @override
   void initState() {
@@ -37,6 +52,8 @@ class _PostCardState extends State<PostCard> {
     _liked = widget.post.likedByMe;
     _likeCount = widget.post.likeCount;
     _saved = widget.post.savedByMe;
+    _body = widget.post.body;
+    _imageUrl = widget.post.imageUrl;
   }
 
   @override
@@ -47,7 +64,15 @@ class _PostCardState extends State<PostCard> {
       _likeCount = widget.post.likeCount;
       _saved = widget.post.savedByMe;
       _savedBusy = false;
+      _body = widget.post.body;
+      _imageUrl = widget.post.imageUrl;
     } else {
+      if (oldWidget.post.body != widget.post.body) {
+        _body = widget.post.body;
+      }
+      if (oldWidget.post.imageUrl != widget.post.imageUrl) {
+        _imageUrl = widget.post.imageUrl;
+      }
       if (!_likeBusy &&
           (oldWidget.post.likeCount != widget.post.likeCount ||
               oldWidget.post.likedByMe != widget.post.likedByMe)) {
@@ -148,6 +173,114 @@ class _PostCardState extends State<PostCard> {
     }
   }
 
+  Future<void> _editPost() async {
+    if (_menuBusy) return;
+    final result = await showModalBottomSheet<ComposeResult>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      builder: (_) => ComposePostSheet(
+        initialBody: _body,
+        initialImageUrl: _imageUrl,
+        isEditing: true,
+      ),
+    );
+    if (result == null || !mounted || _menuBusy) return;
+    setState(() => _menuBusy = true);
+    try {
+      final newImageUrl = await _repo.updatePost(
+        postId: widget.post.id,
+        body: result.body,
+        imageBytes: result.imageBytes,
+        imageExtension: result.imageExtension,
+        removeImage: result.removeImage,
+      );
+      if (!mounted) return;
+      final updated = widget.post.copyWith(
+        body: result.body,
+        imageUrl: newImageUrl ?? _imageUrl,
+      );
+      setState(() {
+        _body = updated.body;
+        _imageUrl = updated.imageUrl;
+      });
+      widget.onUpdated?.call(updated);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Post updated.')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Could not update your post. Please retry.'),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _menuBusy = false);
+    }
+  }
+
+  Future<void> _deletePost() async {
+    if (_menuBusy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete post?'),
+        content: const Text(
+          'This permanently removes your post. This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _menuBusy) return;
+    setState(() => _menuBusy = true);
+    try {
+      await _repo.deletePost(widget.post.id);
+      if (!mounted) return;
+      widget.onDeleted?.call();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Post deleted.')));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _menuBusy = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Could not delete your post. Please retry.'),
+          ),
+        );
+    }
+  }
+
+  void _openImage() {
+    if (_imageUrl.trim().isEmpty) return;
+    unawaited(
+      openMediaViewer(
+        context,
+        imageUrl: _imageUrl,
+        title: widget.post.authorName,
+      ),
+    );
+  }
+
   void _share() {
     final text = widget.post.body.isEmpty
         ? '${widget.post.authorName} shared a photo on LoveHub'
@@ -204,7 +337,70 @@ class _PostCardState extends State<PostCard> {
                   ],
                 ),
               ),
-              if (widget.onMessage != null) ...[
+              if (_isOwner) ...[
+                const SizedBox(width: 6),
+                if (_menuBusy)
+                  const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  PopupMenuButton<String>(
+                    tooltip: 'Post options',
+                    padding: EdgeInsets.zero,
+                    icon: Icon(
+                      Icons.more_horiz_rounded,
+                      color: AppColors.textSecondary,
+                      size: 22,
+                    ),
+                    color: AppColors.surfaceHigh,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(color: AppColors.border),
+                    ),
+                    onSelected: (value) {
+                      if (value == 'edit') {
+                        unawaited(_editPost());
+                      } else if (value == 'delete') {
+                        unawaited(_deletePost());
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem<String>(
+                        value: 'edit',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.edit_outlined,
+                              size: 18,
+                              color: AppColors.primaryLight,
+                            ),
+                            SizedBox(width: 10),
+                            Text('Edit post'),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem<String>(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.delete_outline_rounded,
+                              size: 18,
+                              color: AppColors.error,
+                            ),
+                            SizedBox(width: 10),
+                            Text(
+                              'Delete post',
+                              style: TextStyle(color: AppColors.error),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+              ] else if (widget.onMessage != null) ...[
                 const SizedBox(width: 8),
                 GradientButton(
                   label: 'Message',
@@ -218,10 +414,10 @@ class _PostCardState extends State<PostCard> {
               ],
             ],
           ),
-          if (post.body.isNotEmpty) ...[
+          if (_body.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(
-              post.body,
+              _body,
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontSize: 14.5,
                 height: 1.5,
@@ -229,34 +425,37 @@ class _PostCardState extends State<PostCard> {
               ),
             ),
           ],
-          if (post.imageUrl.isNotEmpty) ...[
+          if (_imageUrl.isNotEmpty) ...[
             const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: AspectRatio(
-                aspectRatio: 4 / 3,
-                child: Image.network(
-                  post.imageUrl,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    color: AppColors.surfaceHigh,
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.broken_image_outlined,
-                      color: AppColors.textMuted,
-                      size: 34,
-                    ),
-                  ),
-                  loadingBuilder: (context, child, progress) {
-                    if (progress == null) return child;
-                    return const SkeletonLoader(
-                      child: SkeletonBox(
-                        width: double.infinity,
-                        height: null,
-                        radius: 0,
+            GestureDetector(
+              onTap: _openImage,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: AspectRatio(
+                  aspectRatio: 4 / 3,
+                  child: Image.network(
+                    _imageUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      color: AppColors.surfaceHigh,
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: AppColors.textMuted,
+                        size: 34,
                       ),
-                    );
-                  },
+                    ),
+                    loadingBuilder: (context, child, progress) {
+                      if (progress == null) return child;
+                      return const SkeletonLoader(
+                        child: SkeletonBox(
+                          width: double.infinity,
+                          height: null,
+                          radius: 0,
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -289,7 +488,7 @@ class _PostCardState extends State<PostCard> {
                     ),
                   ),
                   const SizedBox(width: 3),
-                  const Icon(
+                        Icon(
                     Icons.chevron_right_rounded,
                     size: 16,
                     color: AppColors.textMuted,
@@ -417,7 +616,7 @@ class _PostLikersSheetState extends State<_PostLikersSheet> {
       top: false,
       child: Container(
         constraints: BoxConstraints(maxHeight: maxHeight),
-        decoration: const BoxDecoration(
+        decoration:       BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
           border: Border.fromBorderSide(BorderSide(color: AppColors.border)),
@@ -440,7 +639,7 @@ class _PostLikersSheetState extends State<_PostLikersSheet> {
             const SizedBox(height: 14),
             Row(
               children: [
-                const Icon(
+                      Icon(
                   Icons.favorite_rounded,
                   size: 19,
                   color: AppColors.primary,
@@ -470,8 +669,8 @@ class _PostLikersSheetState extends State<_PostLikersSheet> {
                   ),
                   child: Text(
                     '${_loading ? widget.initialCount : likers.length} Likes',
-                    style: const TextStyle(
-                      color: Color(0xFFFFB0C2),
+                    style: TextStyle(
+                      color: AppColors.chipText,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                     ),
@@ -538,7 +737,7 @@ class _PostLikersSheetState extends State<_PostLikersSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+                  Icon(
               Icons.favorite_border_rounded,
               size: 34,
               color: AppColors.textMuted,
@@ -599,7 +798,7 @@ class _PostLikersSheetState extends State<_PostLikersSheet> {
                     ),
                   ),
                 ),
-                const Icon(
+                      Icon(
                   Icons.chevron_right_rounded,
                   size: 19,
                   color: AppColors.textMuted,

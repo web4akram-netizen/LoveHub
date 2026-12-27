@@ -348,7 +348,7 @@ class _OverviewTabState extends State<_OverviewTab>
             borderColor: AppColors.primary.withOpacity(0.34),
             child: Row(
               children: [
-                const AdminIconBadge(
+                      AdminIconBadge(
                   icon: Icons.shield_rounded,
                   color: AppColors.accent,
                   size: 46,
@@ -358,7 +358,7 @@ class _OverviewTabState extends State<_OverviewTab>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                            Text(
                         'Welcome, Admin',
                         style: TextStyle(
                           color: AppColors.textPrimary,
@@ -370,7 +370,7 @@ class _OverviewTabState extends State<_OverviewTab>
                       Text(
                         '${overview.onlineUsers} online right now • '
                         '${overview.newUsers7d} joined in 7 days',
-                        style: const TextStyle(
+                        style:       TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 11.5,
                           height: 1.35,
@@ -507,7 +507,7 @@ class _OverviewTabState extends State<_OverviewTab>
               padding: const EdgeInsets.all(16),
               radius: 18,
               child: Row(
-                children: const [
+                children:       [
                   Icon(Icons.verified_rounded, color: AppColors.success, size: 20),
                   SizedBox(width: 10),
                   Expanded(
@@ -568,7 +568,7 @@ class _TopReportedTile extends StatelessWidget {
                   user.displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style:       TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
@@ -579,7 +579,7 @@ class _TopReportedTile extends StatelessWidget {
                   user.email.isEmpty ? 'Email hidden' : user.email,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style:       TextStyle(
                     color: AppColors.textMuted,
                     fontSize: 11,
                   ),
@@ -598,7 +598,7 @@ class _TopReportedTile extends StatelessWidget {
                       color: AppColors.primaryLight,
                     ),
                     if (user.isSuspended)
-                      const AdminStatusPill(
+                            AdminStatusPill(
                         label: 'Suspended',
                         color: AppColors.error,
                       ),
@@ -607,7 +607,7 @@ class _TopReportedTile extends StatelessWidget {
               ],
             ),
           ),
-          const Icon(
+                Icon(
             Icons.chevron_right_rounded,
             color: AppColors.textMuted,
             size: 20,
@@ -765,17 +765,17 @@ class _UsersTabState extends State<_UsersTab>
             controller: _searchController,
             onChanged: _onSearchChanged,
             textInputAction: TextInputAction.search,
-            style: const TextStyle(
+            style:       TextStyle(
               color: AppColors.textPrimary,
               fontSize: 13.5,
             ),
             decoration: InputDecoration(
               hintText: 'Search by name, email or user ID',
-              hintStyle: const TextStyle(
+              hintStyle:       TextStyle(
                 color: AppColors.textMuted,
                 fontSize: 13,
               ),
-              prefixIcon: const Icon(
+              prefixIcon:       Icon(
                 Icons.search_rounded,
                 color: AppColors.accent,
                 size: 20,
@@ -783,7 +783,7 @@ class _UsersTabState extends State<_UsersTab>
               suffixIcon: _searchController.text.isEmpty
                   ? null
                   : IconButton(
-                      icon: const Icon(
+                      icon:       Icon(
                         Icons.close_rounded,
                         color: AppColors.textMuted,
                         size: 18,
@@ -799,11 +799,11 @@ class _UsersTabState extends State<_UsersTab>
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: AppColors.border),
+                borderSide:       BorderSide(color: AppColors.border),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: AppColors.border),
+                borderSide:       BorderSide(color: AppColors.border),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -843,7 +843,7 @@ class _UsersTabState extends State<_UsersTab>
                 _loading
                     ? 'Searching...'
                     : '$_total ${_total == 1 ? 'user' : 'users'} found',
-                style: const TextStyle(
+                style:       TextStyle(
                   color: AppColors.textMuted,
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
@@ -915,7 +915,7 @@ class _UsersTabState extends State<_UsersTab>
               padding: const EdgeInsets.symmetric(vertical: 14),
               child: Center(
                 child: _loadingMore
-                    ? const SizedBox(
+                    ?       SizedBox(
                         width: 22,
                         height: 22,
                         child: CircularProgressIndicator(
@@ -974,7 +974,7 @@ class _UserListTile extends StatelessWidget {
                         user.displayName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style:       TextStyle(
                           color: AppColors.textPrimary,
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
@@ -983,7 +983,7 @@ class _UserListTile extends StatelessWidget {
                     ),
                     if (user.isEmailVerified) ...[
                       const SizedBox(width: 4),
-                      const Icon(
+                            Icon(
                         Icons.verified_rounded,
                         size: 14,
                         color: AppColors.accent,
@@ -996,7 +996,7 @@ class _UserListTile extends StatelessWidget {
                   user.email.isEmpty ? 'Email hidden' : user.email,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style:       TextStyle(
                     color: AppColors.textMuted,
                     fontSize: 11,height: 1.25,
                   ),
@@ -1007,12 +1007,12 @@ class _UserListTile extends StatelessWidget {
                   runSpacing: 4,
                   children: [
                     if (user.isOnline)
-                      const AdminStatusPill(
+                            AdminStatusPill(
                         label: 'Online',
                         color: AppColors.success,
                       ),
                     if (user.isSuspended)
-                      const AdminStatusPill(
+                            AdminStatusPill(
                         label: 'Suspended',
                         color: AppColors.error,
                       ),
@@ -1030,7 +1030,7 @@ class _UserListTile extends StatelessWidget {
               ],
             ),
           ),
-          const Icon(
+                Icon(
             Icons.chevron_right_rounded,
             color: AppColors.textMuted,
             size: 20,
@@ -1195,17 +1195,17 @@ class _ReportsTabState extends State<_ReportsTab>
           child: TextField(
             controller: _searchController,
             onChanged: _onSearchChanged,
-            style: const TextStyle(
+            style:       TextStyle(
               color: AppColors.textPrimary,
               fontSize: 13.5,
             ),
             decoration: InputDecoration(
               hintText: 'Search reports, users or emails',
-              hintStyle: const TextStyle(
+              hintStyle:       TextStyle(
                 color: AppColors.textMuted,
                 fontSize: 13,
               ),
-              prefixIcon: const Icon(
+              prefixIcon:       Icon(
                 Icons.search_rounded,
                 color: AppColors.accent,
                 size: 20,
@@ -1213,7 +1213,7 @@ class _ReportsTabState extends State<_ReportsTab>
               suffixIcon: _searchController.text.isEmpty
                   ? null
                   : IconButton(
-                      icon: const Icon(
+                      icon:       Icon(
                         Icons.close_rounded,
                         color: AppColors.textMuted,
                         size: 18,
@@ -1229,11 +1229,11 @@ class _ReportsTabState extends State<_ReportsTab>
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: AppColors.border),
+                borderSide:       BorderSide(color: AppColors.border),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: AppColors.border),
+                borderSide:       BorderSide(color: AppColors.border),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -1273,7 +1273,7 @@ class _ReportsTabState extends State<_ReportsTab>
                 _loading
                     ? 'Loading reports...'
                     : '$_total ${_total == 1 ? 'report' : 'reports'} found',
-                style: const TextStyle(
+                style:       TextStyle(
                   color: AppColors.textMuted,
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
@@ -1395,7 +1395,7 @@ class _ReportActionsSheetState extends State<_ReportActionsSheet> {
   Widget build(BuildContext context) {
     final report = widget.report;
     return Container(
-      decoration: const BoxDecoration(
+      decoration:       BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
@@ -1426,7 +1426,7 @@ class _ReportActionsSheetState extends State<_ReportActionsSheet> {
                 const SizedBox(height: 14),
                 Row(
                   children: [
-                    const AdminIconBadge(
+                          AdminIconBadge(
                       icon: Icons.flag_rounded,
                       color: AppColors.warning,
                       size: 38,
@@ -1436,7 +1436,7 @@ class _ReportActionsSheetState extends State<_ReportActionsSheet> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                                Text(
                             'Report actions',
                             style: TextStyle(
                               color: AppColors.textPrimary,
@@ -1447,7 +1447,7 @@ class _ReportActionsSheetState extends State<_ReportActionsSheet> {
                           Text(
                             'Against ${report.reportedDisplayName} • '
                             '${adminFormatDateTime(report.createdAt)}',
-                            style: const TextStyle(
+                            style:       TextStyle(
                               color: AppColors.textMuted,
                               fontSize: 11,
                             ),
@@ -1455,7 +1455,7 @@ class _ReportActionsSheetState extends State<_ReportActionsSheet> {
                         ],
                       ),
                     ),
-                    const AdminStatusPill(
+                          AdminStatusPill(
                       label: 'Report',
                       color: AppColors.primaryLight,
                     ),
@@ -1474,7 +1474,7 @@ class _ReportActionsSheetState extends State<_ReportActionsSheet> {
                     report.reason.isEmpty
                         ? 'No reason was provided.'
                         : report.reason,
-                    style: const TextStyle(
+                    style:       TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 13,
                       height: 1.45,
@@ -1485,7 +1485,7 @@ class _ReportActionsSheetState extends State<_ReportActionsSheet> {
                 Text(
                   'Reporter: ${report.reporterDisplayName}'
                   '${report.reporterEmail.isEmpty ? '' : ' (${report.reporterEmail})'}',
-                  style: const TextStyle(
+                  style:       TextStyle(
                     color: AppColors.textMuted,
                     fontSize: 11.5,
                     height: 1.35,
@@ -1518,13 +1518,13 @@ class _ReportActionsSheetState extends State<_ReportActionsSheet> {
                 TextField(
                   controller: _noteController,
                   maxLines: 2,
-                  style: const TextStyle(
+                  style:       TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 13,
                   ),
                   decoration: InputDecoration(
                     hintText: 'Admin note (optional)',
-                    hintStyle: const TextStyle(
+                    hintStyle:       TextStyle(
                       color: AppColors.textMuted,
                       fontSize: 12.5,
                     ),
@@ -1537,12 +1537,12 @@ class _ReportActionsSheetState extends State<_ReportActionsSheet> {
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide:
-                          const BorderSide(color: AppColors.border),
+                                BorderSide(color: AppColors.border),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide:
-                          const BorderSide(color: AppColors.border),
+                                BorderSide(color: AppColors.border),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -1571,7 +1571,7 @@ class _ReportActionsSheetState extends State<_ReportActionsSheet> {
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(46),
                           foregroundColor: AppColors.textSecondary,
-                          side: const BorderSide(color: AppColors.border),
+                          side:       BorderSide(color: AppColors.border),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -1645,14 +1645,14 @@ class _ReportCard extends StatelessWidget {
               const Spacer(),
               Text(
                 adminFormatDateTime(report.createdAt),
-                style: const TextStyle(
+                style:       TextStyle(
                   color: AppColors.textMuted,
                   fontSize: 10.5,
                 ),
               ),
               if (busy) ...[
                 const SizedBox(width: 6),
-                const SizedBox(
+                      SizedBox(
                   width: 13,
                   height: 13,
                   child: CircularProgressIndicator(
@@ -1668,7 +1668,7 @@ class _ReportCard extends StatelessWidget {
             report.reason.isEmpty ? 'No reason provided.' : report.reason,
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style:       TextStyle(
               color: AppColors.textPrimary,
               fontSize: 13,
               height: 1.42,
@@ -1692,7 +1692,7 @@ class _ReportCard extends StatelessWidget {
                       report.reportedDisplayName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style:       TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -1702,7 +1702,7 @@ class _ReportCard extends StatelessWidget {
                       'Reported by ${report.reporterDisplayName}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style:       TextStyle(
                         color: AppColors.textMuted,
                         fontSize: 10.5,
                       ),
@@ -1717,7 +1717,7 @@ class _ReportCard extends StatelessWidget {
                     : AppColors.textSecondary,
               ),
               const SizedBox(width: 4),
-              const Icon(
+                    Icon(
                 Icons.chevron_right_rounded,
                 color: AppColors.textMuted,
                 size: 19,

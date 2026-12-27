@@ -44,7 +44,7 @@ class _DiscoverSkeletonCard extends StatelessWidget {
                 bottom: 0,
                 child: Container(
                   padding: const EdgeInsets.all(2),
-                  decoration: const BoxDecoration(
+                  decoration:       BoxDecoration(
                     color: AppColors.surface,
                     shape: BoxShape.circle,
                   ),

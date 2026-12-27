@@ -256,6 +256,24 @@ class _FeedScreenState extends State<FeedScreen> {
                     post.authorName,
                     post.authorAvatarUrl,
                   ),
+          onUpdated: (updated) {
+            if (!mounted) return;
+            setState(() {
+              _posts = [
+                for (final item in _posts ?? const <FeedPost>[])
+                  if (item.id == updated.id) updated else item,
+              ];
+            });
+          },
+          onDeleted: () {
+            if (!mounted) return;
+            setState(() {
+              _posts = [
+                for (final item in _posts ?? const <FeedPost>[])
+                  if (item.id != post.id) item,
+              ];
+            });
+          },
         );
       },
     );

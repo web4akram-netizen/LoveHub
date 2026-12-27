@@ -251,7 +251,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         });
         _showSnack(
           accept
-              ? 'Connected with ${user.fullName} • Unlimited chat unlocked.'
+              ? 'Connected with ${user.fullName}.'
               : 'Request from ${user.fullName} declined.',
         );
       } else {

@@ -78,7 +78,7 @@ class WelcomeScreen extends StatelessWidget {
                           minimumSize: const Size.fromHeight(54),
                           backgroundColor: AppColors.surface.withOpacity(0.62),
                           foregroundColor: Colors.white,
-                          side: const BorderSide(color: AppColors.border),
+                          side:       BorderSide(color: AppColors.border),
                           shape: RoundedRectangleBorder(
                             borderRadius:
                                 BorderRadius.circular(AppRadius.button),
@@ -94,7 +94,7 @@ class WelcomeScreen extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(
+                                Icon(
                             Icons.lock_outline_rounded,
                             size: 14,
                             color: AppColors.textMuted,

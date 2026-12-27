@@ -247,12 +247,12 @@ class _EmailOtpScreenState extends State<EmailOtpScreen>
                                 ),
                                 TextSpan(
                                   text: widget.email,
-                                  style: const TextStyle(
+                                  style:       TextStyle(
                                     color: AppColors.textPrimary,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                const WidgetSpan(
+                                      WidgetSpan(
                                   alignment: PlaceholderAlignment.middle,
                                   child: Padding(
                                     padding: EdgeInsets.only(left: 5),
@@ -462,7 +462,7 @@ class _OtpKeypad extends StatelessWidget {
                           : key.$1 == 'backspace'
                               ? _KeyButton(
                                   onTap: onBackspace,
-                                  child: const Icon(
+                                  child:       Icon(
                                     Icons.backspace_outlined,
                                     size: 22,
                                     color: AppColors.textSecondary,

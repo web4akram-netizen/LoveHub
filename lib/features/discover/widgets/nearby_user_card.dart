@@ -5,7 +5,6 @@ import '../../../core/widgets/lovehub_widgets.dart';
 import '../../connections/utils/connection_repository.dart';
 import '../../connections/widgets/connection_action_bar.dart';
 import '../../profile/utils/profile_details.dart';
-import '../../profile/widgets/profile_details_view.dart';
 import '../utils/discover_preferences.dart';
 import '../utils/discover_repository.dart';
 
@@ -47,22 +46,6 @@ class NearbyUserCard extends StatelessWidget {
     return label.isEmpty ? null : label;
   }
 
-  void _openFullProfile(BuildContext context) {
-    ProfileDetailsSheet.show(
-      context,
-      name: user.fullName,
-      avatarUrl: user.avatarUrl,
-      bio: user.bio,
-      details: user.details,
-      ageLabel: user.age?.toString(),
-      genderLabel: user.genderLabel,
-      distanceLabel: user.distanceLabelFor(
-        approximate: distanceMode == DiscoverDistanceMode.nearby,
-      ),
-      isOnline: user.isOnline,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -73,7 +56,7 @@ class NearbyUserCard extends StatelessWidget {
     );
     final summaryBadges = <Widget>[];
     void addBadge(IconData icon, String? value) {
-      if (summaryBadges.length >= 4) return;
+      if (summaryBadges.length >= 3) return;
       final text = value?.trim() ?? '';
       if (text.isEmpty) return;
       final short = text.length > 24 ? '${text.substring(0, 23)}…' : text;
@@ -193,29 +176,7 @@ class NearbyUserCard extends StatelessWidget {
               children: summaryBadges,
             ),
           ],
-          const SizedBox(height: 4),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: () => _openFullProfile(context),
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.primaryLight,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 4,
-                ),
-                minimumSize: const Size(0, 30),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                textStyle: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              icon: const Icon(Icons.badge_outlined, size: 15),
-              label: const Text('View full profile'),
-            ),
-          ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 8),
           ConnectionActionBar(
             status: connectionStatus,
             busy: connectionBusy,
@@ -253,7 +214,7 @@ class _SummaryBadge extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style:       TextStyle(
               color: AppColors.textSecondary,
               fontSize: 10.5,
               fontWeight: FontWeight.w600,

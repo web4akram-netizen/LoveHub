@@ -480,7 +480,7 @@ class _ProfileDetailsEditorState extends State<ProfileDetailsEditor> {
                     isExpanded: true,
                     value: _incomeRange ?? '',
                     dropdownColor: AppColors.surfaceHigh,
-                    icon: const Icon(
+                    icon:       Icon(
                       Icons.expand_more_rounded,
                       color: AppColors.accent,
                     ),
@@ -598,7 +598,7 @@ class _ProfileDetailsEditorState extends State<ProfileDetailsEditor> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
+                        Icon(
                     Icons.info_outline_rounded,
                     size: 14,
                     color: AppColors.textMuted,

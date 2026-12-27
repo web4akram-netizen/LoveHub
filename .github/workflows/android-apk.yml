@@ -176,13 +176,19 @@ jobs:
       - name: Ensure Android permissions for release
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          for PERM in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION POST_NOTIFICATIONS; do
+          for PERM in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION POST_NOTIFICATIONS RECORD_AUDIO; do
             if [ -f "$MANIFEST" ] && ! grep -q "android.permission.$PERM" "$MANIFEST"; then
               sed -i "s|<application|<uses-permission android:name=\"android.permission.$PERM\"/>\n    <application|" "$MANIFEST"
             fi
           done
           if [ -f "$MANIFEST" ] && ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
+          fi
+          if [ -f "$MANIFEST" ] && ! grep -q "android.permission.WRITE_EXTERNAL_STORAGE" "$MANIFEST"; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>\n    <application|' "$MANIFEST"
+          fi
+          if [ -f "$MANIFEST" ] && ! grep -q "requestLegacyExternalStorage" "$MANIFEST"; then
+            sed -i 's|<application|<application\n        android:requestLegacyExternalStorage="true"|' "$MANIFEST"
           fi
 
       - name: Configure Android notification desugaring

@@ -350,7 +350,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                                     ),
                                                   ),
                                                 ),
-                                                const Icon(
+                                                      Icon(
                                                   Icons
                                                       .calendar_today_outlined,
                                                   size: 15,
@@ -540,7 +540,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(
+                                          Icon(
                                       Icons.error_outline_rounded,
                                       size: 16,
                                       color: AppColors.error,
@@ -571,7 +571,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                const Icon(
+                                      Icon(
                                   Icons.lock_outline_rounded,
                                   size: 13,
                                   color: AppColors.textMuted,

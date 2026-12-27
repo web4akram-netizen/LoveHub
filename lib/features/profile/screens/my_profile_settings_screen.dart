@@ -13,7 +13,9 @@ import '../utils/profile_repository.dart';
 import '../widgets/profile_skeleton.dart';
 import 'blocked_users_screen.dart';
 import 'edit_profile_screen.dart';
+import 'my_posts_screen.dart';
 import 'saved_posts_screen.dart';
+import 'theme_picker_screen.dart';
 
 class MyProfileSettingsScreen extends StatefulWidget {
   const MyProfileSettingsScreen({
@@ -135,6 +137,19 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
       MaterialPageRoute(builder: (_) => const SavedPostsScreen()),
     );
     if (mounted) await _loadStats();
+  }
+
+  Future<void> _openMyPosts() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const MyPostsScreen()),
+    );
+    if (mounted) await _loadStats();
+  }
+
+  Future<void> _openThemes() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const ThemePickerScreen()),
+    );
   }
 
   Future<void> _openAdminPanel() async {
@@ -563,6 +578,8 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
                 value: _postsCount?.toString() ?? '–',
                 label: 'Posts',
                 icon: Icons.dynamic_feed_rounded,
+                onTap: _openMyPosts,
+                highlighted: true,
               ),
             ),
             const SizedBox(width: 10),
@@ -595,7 +612,7 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
                       color: AppColors.primary.withOpacity(0.28),
                     ),
                   ),
-                  child: const Icon(
+                  child:       Icon(
                     Icons.people_alt_rounded,
                     size: 19,
                     color: AppColors.accent,
@@ -615,7 +632,7 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'View connected people, chat or unfriend',
+                        'View connected people and chat',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: AppColors.textMuted,
                           fontSize: 11.5,
@@ -626,7 +643,7 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Icon(
+                      Icon(
                   Icons.chevron_right_rounded,
                   size: 20,
                   color: AppColors.textMuted,
@@ -699,10 +716,10 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
                                   color: AppColors.primary.withOpacity(0.4),
                                 ),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'ADMIN',
                                 style: TextStyle(
-                                  color: Color(0xFFFFB0C2),
+                                  color: AppColors.chipText,
                                   fontSize: 9,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: 0.6,
@@ -726,7 +743,7 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(
+                        Icon(
                     Icons.chevron_right_rounded,
                     size: 20,
                     color: AppColors.accent,
@@ -736,6 +753,18 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
             ),
           ),
         ],
+        const SizedBox(height: 20),
+        const SectionLabel('Appearance'),
+        GlassCard(
+          padding: EdgeInsets.zero,
+          radius: 20,
+          child: _SettingsTile(
+            icon: Icons.palette_rounded,
+            title: 'Theme',
+            subtitle: 'Change colors, icons, fonts and chat background',
+            onTap: _openThemes,
+          ),
+        ),
         const SizedBox(height: 20),
         const SectionLabel('Safety & Privacy'),
         GlassCard(
@@ -858,7 +887,7 @@ class _OnlinePill extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.pill),
         border: Border.all(color: AppColors.success.withOpacity(0.3)),
       ),
-      child: const Row(
+      child:       Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(Icons.circle, size: 7, color: AppColors.success),

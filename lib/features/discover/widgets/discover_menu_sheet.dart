@@ -243,7 +243,7 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
             Navigator.of(context).pop();
             widget.onRefresh();
           },
-          trailing: const Icon(
+          trailing:       Icon(
             Icons.refresh_rounded,
             size: 20,
             color: AppColors.primaryLight,
@@ -298,7 +298,7 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
+                  Icon(
               Icons.lock_outline_rounded,
               size: 13,
               color: AppColors.textMuted,
@@ -341,7 +341,7 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
             children: [
               Row(
                 children: [
-                  const Icon(
+                        Icon(
                     Icons.explore_rounded,
                     size: 19,
                     color: AppColors.accent,
@@ -370,8 +370,8 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
                     ),
                     child: Text(
                       radiusLabel,
-                      style: const TextStyle(
-                        color: Color(0xFFFFB0C2),
+                      style: TextStyle(
+                        color: AppColors.chipText,
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                       ),
@@ -441,7 +441,7 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
             children: [
               Row(
                 children: [
-                  const Icon(
+                        Icon(
                     Icons.group_rounded,
                     size: 19,
                     color: AppColors.accent,
@@ -511,7 +511,7 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
                     color: AppColors.primary.withOpacity(0.26),
                   ),
                 ),
-                child: const Icon(
+                child:       Icon(
                   Icons.bolt_rounded,
                   size: 20,
                   color: AppColors.accent,
@@ -555,7 +555,7 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
             children: [
               Row(
                 children: [
-                  const Icon(
+                        Icon(
                     Icons.spa_outlined,
                     size: 19,
                     color: AppColors.accent,
@@ -644,7 +644,7 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
             children: [
               Row(
                 children: [
-                  const Icon(
+                        Icon(
                     Icons.height_rounded,
                     size: 19,
                     color: AppColors.accent,
@@ -797,9 +797,9 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
         const SizedBox(height: 10),
         const _RuleCard(
           icon: Icons.link_rounded,
-          title: 'Connections & unlimited chat',
+          title: 'Connections & chat',
           body:
-              'Accepting a connection unlocks unlimited messages between you two. Declining, unfriending or disconnecting returns the chat to the 5-message reply limit until you reconnect.',
+              'Accepting a connection removes the 5-message reply limit between you two. Declining or disconnecting restores the limit until you reconnect.',
         ),
         const SizedBox(height: 14),
         _Panel(
@@ -841,7 +841,7 @@ class _DiscoverMenuSheetState extends State<DiscoverMenuSheet> {
                     const SizedBox(height: 2),
                     SelectableText(
                       _supportEmail,
-                      style: const TextStyle(
+                      style:       TextStyle(
                         color: AppColors.accent,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -1050,7 +1050,7 @@ class _MenuTile extends StatelessWidget {
                   const SizedBox(width: 8),
                   trailing!,
                 ] else
-                  const Icon(
+                        Icon(
                     Icons.chevron_right_rounded,
                     size: 20,
                     color: AppColors.textMuted,

@@ -31,17 +31,17 @@ class ConnectionActionBar extends StatelessWidget {
       case ConnectionStatus.accepted:
         return Row(
           children: [
-            const Expanded(
+            Expanded(
               child: _StatusPill(
                 icon: Icons.favorite_rounded,
-                label: 'Connected • Unlimited Chat',
+                label: 'Connected',
                 color: AppColors.success,
               ),
             ),
             if (showDisconnect && onDisconnect != null) ...[
               const SizedBox(width: 8),
               _SmallActionButton(
-                label: 'Unfriend',
+                label: 'Disconnect',
                 icon: Icons.link_off_rounded,
                 outlined: true,
                 danger: true,
@@ -51,7 +51,7 @@ class ConnectionActionBar extends StatelessWidget {
           ],
         );
       case ConnectionStatus.pendingSent:
-        return const _StatusPill(
+        return       _StatusPill(
           icon: Icons.schedule_rounded,
           label: 'Request Sent',
           color: AppColors.warning,

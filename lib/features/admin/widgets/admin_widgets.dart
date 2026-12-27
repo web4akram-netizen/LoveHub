@@ -72,27 +72,28 @@ class AdminIconBadge extends StatelessWidget {
   const AdminIconBadge({
     super.key,
     required this.icon,
-    this.color = AppColors.primaryLight,
+    this.color,
     this.size = 40,
     this.iconSize,
   });
 
   final IconData icon;
-  final Color color;
+  final Color? color;
   final double size;
   final double? iconSize;
 
   @override
   Widget build(BuildContext context) {
+    final effectiveColor = color ?? AppColors.primaryLight;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: color.withOpacity(0.14),
+        color: effectiveColor.withOpacity(0.14),
         borderRadius: BorderRadius.circular(size * 0.32),
-        border: Border.all(color: color.withOpacity(0.32)),
+        border: Border.all(color: effectiveColor.withOpacity(0.32)),
       ),
-      child: Icon(icon, size: iconSize ?? size * 0.48, color: color),
+      child: Icon(icon, size: iconSize ?? size * 0.48, color: effectiveColor),
     );
   }
 }
@@ -103,16 +104,17 @@ class AdminStatCard extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
-    this.color = AppColors.primaryLight,
+    this.color,
   });
 
   final IconData icon;
   final String label;
   final String value;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final effectiveColor = color ?? AppColors.primaryLight;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -125,12 +127,12 @@ class AdminStatCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              AdminIconBadge(icon: icon, color: color, size: 32, iconSize: 16),
+              AdminIconBadge(icon: icon, color: effectiveColor, size: 32, iconSize: 16),
               const Spacer(),
               Container(
                 width: 6,
                 height: 6,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+                decoration: BoxDecoration(shape: BoxShape.circle, color: effectiveColor),
               ),
             ],
           ),
@@ -139,7 +141,7 @@ class AdminStatCard extends StatelessWidget {
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style:       TextStyle(
               color: AppColors.textPrimary,
               fontSize: 21,
               fontWeight: FontWeight.w800,
@@ -152,7 +154,7 @@ class AdminStatCard extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style:       TextStyle(
               color: AppColors.textMuted,
               fontSize: 11.5,
               fontWeight: FontWeight.w500,
@@ -272,7 +274,7 @@ class AdminErrorBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.error_outline_rounded, size: 18, color: AppColors.error),
+                Icon(Icons.error_outline_rounded, size: 18, color: AppColors.error),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -314,7 +316,7 @@ class AdminLoadingView extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(24, 80, 24, 24),
       children: [
-        const Center(
+              Center(
           child: SizedBox(
             width: 28,
             height: 28,
@@ -328,7 +330,7 @@ class AdminLoadingView extends StatelessWidget {
         Center(
           child: Text(
             label,
-            style: const TextStyle(
+            style:       TextStyle(
               color: AppColors.textMuted,
               fontSize: 12,
               fontWeight: FontWeight.w500,
@@ -367,7 +369,7 @@ class AdminDetailRow extends StatelessWidget {
             width: 96,
             child: Text(
               label,
-              style: const TextStyle(
+              style:       TextStyle(
                 color: AppColors.textMuted,
                 fontSize: 11.5,
                 height: 1.35,

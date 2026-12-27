@@ -195,6 +195,24 @@ class _SavedPostsScreenState extends State<SavedPostsScreen> {
           post: post,
           onMessage: () => _openChat(post),
           onSavedChanged: (saved) => _onSavedChanged(post, saved),
+          onUpdated: (updated) {
+            if (!mounted) return;
+            setState(() {
+              _posts = [
+                for (final item in _posts ?? const <FeedPost>[])
+                  if (item.id == updated.id) updated else item,
+              ];
+            });
+          },
+          onDeleted: () {
+            if (!mounted) return;
+            setState(() {
+              _posts = [
+                for (final item in _posts ?? const <FeedPost>[])
+                  if (item.id != post.id) item,
+              ];
+            });
+          },
         );
       },
     );

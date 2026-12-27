@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/theme_controller.dart';
 
 /// Deep romantic background with soft rose glow accents.
 class LoveHubBackground extends StatelessWidget {
@@ -20,19 +21,8 @@ class LoveHubBackground extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFF170D12),
-                AppColors.background,
-                AppColors.backgroundDeep,
-              ],
-              stops: [0, 0.48, 1],
-            ),
-          ),
+              DecoratedBox(
+          decoration: BoxDecoration(gradient: AppGradients.background),
         ),
         Positioned(
           top: -150,
@@ -587,7 +577,7 @@ class TagChip extends StatelessWidget {
           else if (leadingText != null)
             Text(
               leadingText!,
-              style: const TextStyle(
+              style:       TextStyle(
                 color: AppColors.accent,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -597,8 +587,8 @@ class TagChip extends StatelessWidget {
           if (icon != null || leadingText != null) const SizedBox(width: 4),
           Text(
             label,
-            style: const TextStyle(
-              color: Color(0xFFFFB0C2),
+            style: TextStyle(
+              color: AppColors.chipText,
               fontSize: 12,
               fontWeight: FontWeight.w700,
               height: 1.1,
@@ -621,7 +611,7 @@ class SectionLabel extends StatelessWidget {
       padding: const EdgeInsets.only(left: 4, bottom: 10),
       child: Text(
         text.toUpperCase(),
-        style: const TextStyle(
+        style:       TextStyle(
           color: AppColors.textMuted,
           fontSize: 11.5,
           fontWeight: FontWeight.w700,
@@ -750,7 +740,7 @@ class AvatarCircle extends StatelessWidget {
             ),
             child: Container(
               padding: const EdgeInsets.all(2),
-              decoration: const BoxDecoration(
+              decoration:       BoxDecoration(
                 color: AppColors.background,
                 shape: BoxShape.circle,
               ),
@@ -837,6 +827,9 @@ class HeaderIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final themedIcon = icon == Icons.arrow_back_ios_new_rounded
+        ? ThemeController.instance.theme.icons.back
+        : icon;
     final button = Container(
       width: 40,
       height: 40,
@@ -850,7 +843,7 @@ class HeaderIconButton extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(14),
-          child: Icon(icon, size: 20, color: AppColors.textSecondary),
+          child: Icon(themedIcon, size: 20, color: AppColors.textSecondary),
         ),
       ),
     );
@@ -1064,31 +1057,32 @@ class SoftIconButton extends StatelessWidget {
     required this.onTap,
     this.size = 42,
     this.iconSize = 20,
-    this.color = AppColors.primaryLight,
+    this.color,
   });
 
   final IconData icon;
   final VoidCallback? onTap;
   final double size;
   final double iconSize;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final effectiveColor = color ?? AppColors.primaryLight;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: color.withOpacity(0.14),
+        color: effectiveColor.withOpacity(0.14),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withOpacity(0.3)),
+        border: Border.all(color: effectiveColor.withOpacity(0.3)),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(14),
-          child: Icon(icon, size: iconSize, color: color),
+          child: Icon(icon, size: iconSize, color: effectiveColor),
         ),
       ),
     );

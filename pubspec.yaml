@@ -1,7 +1,7 @@
 name: lovehub
 description: LoveHub
 publish_to: none
-version: 0.1.5+6
+version: 0.1.6+7
 
 environment:
   sdk: ^3.6.0
@@ -13,6 +13,11 @@ dependencies:
   flutter_local_notifications: ^19.5.0
   geolocator: ^14.2.0
   image_picker: ^1.1.2
+  audioplayers: ^6.5.1
+  record: ^6.1.2
+  path_provider: ^2.1.5
+  http: ^1.2.2
+  gal: ^2.3.3
   package_info_plus: ^10.2.2
   shared_preferences: ^2.3.3
   supabase_flutter: ^2.18.3
@@ -27,3 +32,49 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/lovehub_logo.png
+    - assets/chat_backgrounds/
+  fonts:
+    - family: Poppins
+      fonts:
+        - asset: assets/fonts/Poppins-400.ttf
+          weight: 400
+        - asset: assets/fonts/Poppins-600.ttf
+          weight: 600
+        - asset: assets/fonts/Poppins-700.ttf
+          weight: 700
+    - family: PlayfairDisplay
+      fonts:
+        - asset: assets/fonts/PlayfairDisplay-400.ttf
+          weight: 400
+        - asset: assets/fonts/PlayfairDisplay-700.ttf
+          weight: 700
+    - family: Cinzel
+      fonts:
+        - asset: assets/fonts/Cinzel-400.ttf
+          weight: 400
+        - asset: assets/fonts/Cinzel-700.ttf
+          weight: 700
+    - family: Quicksand
+      fonts:
+        - asset: assets/fonts/Quicksand-400.ttf
+          weight: 400
+        - asset: assets/fonts/Quicksand-600.ttf
+          weight: 600
+        - asset: assets/fonts/Quicksand-700.ttf
+          weight: 700
+    - family: CormorantGaramond
+      fonts:
+        - asset: assets/fonts/CormorantGaramond-400.ttf
+          weight: 400
+        - asset: assets/fonts/CormorantGaramond-600.ttf
+          weight: 600
+        - asset: assets/fonts/CormorantGaramond-700.ttf
+          weight: 700
+    - family: Montserrat
+      fonts:
+        - asset: assets/fonts/Montserrat-400.ttf
+          weight: 400
+        - asset: assets/fonts/Montserrat-600.ttf
+          weight: 600
+        - asset: assets/fonts/Montserrat-700.ttf
+          weight: 700

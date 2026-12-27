@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/guards/auth_guard.dart';
 import 'core/location/location_service.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_controller.dart';
 import 'core/widgets/lovehub_widgets.dart';
 import 'features/auth/screens/email_otp_screen.dart';
 import 'features/auth/screens/welcome_screen.dart';
@@ -41,6 +42,8 @@ Future<void> main() async {
     anonKey: _supabaseKey,
   );
 
+  await ThemeController.instance.load();
+
   try {
     await LocalNotificationService.instance.initialize();
   } catch (_) {
@@ -50,15 +53,37 @@ Future<void> main() async {
   runApp(const LoveHubApp());
 }
 
-class LoveHubApp extends StatelessWidget {
+class LoveHubApp extends StatefulWidget {
   const LoveHubApp({super.key});
 
   @override
+  State<LoveHubApp> createState() => _LoveHubAppState();
+}
+
+class _LoveHubAppState extends State<LoveHubApp> {
+  @override
+  void initState() {
+    super.initState();
+    ThemeController.instance.addListener(_onThemeChanged);
+  }
+
+  @override
+  void dispose() {
+    ThemeController.instance.removeListener(_onThemeChanged);
+    super.dispose();
+  }
+
+  void _onThemeChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final spec = ThemeController.instance.theme;
     return MaterialApp(
       title: 'LoveHub',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.dark,
+      theme: AppTheme.forSpec(spec),
       home: const _AuthGate(),
     );
   }
@@ -96,7 +121,8 @@ class _ReadyShell extends StatefulWidget {
 class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
   final _notificationRepo = NotificationRepository();
   final _chatRepo = ChatRepository();
-  int _index = 0;
+  static int _lastMainTab = 0;
+  late int _index = _lastMainTab;
   Timer? _heartbeat;
   Timer? _notificationPoll;
   Timer? _chatPoll;
@@ -245,7 +271,7 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style:       TextStyle(
                           color: AppColors.textPrimary,
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -256,7 +282,7 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
                         preview,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style:       TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 11.5,
                         ),
@@ -461,6 +487,7 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
         unreadMessages: _unreadMessages,
         onChanged: (index) {
           if (index == _index) return;
+          _lastMainTab = index;
           setState(() => _index = index);
           if (index == 2) unawaited(_pollChatSummary());
         },
@@ -480,44 +507,40 @@ class _LoveHubBottomNav extends StatelessWidget {
   final int unreadMessages;
   final ValueChanged<int> onChanged;
 
-  static const _items = <({IconData icon, IconData activeIcon, String label})>[
-    (
-      icon: Icons.explore_outlined,
-      activeIcon: Icons.explore_rounded,
-      label: 'Discover',
-    ),
-    (
-      icon: Icons.dynamic_feed_outlined,
-      activeIcon: Icons.dynamic_feed_rounded,
-      label: 'Feed',
-    ),
-    (
-      icon: Icons.chat_bubble_outline_rounded,
-      activeIcon: Icons.chat_bubble_rounded,
-      label: 'Chats',
-    ),
-    (
-      icon: Icons.person_outline_rounded,
-      activeIcon: Icons.person_rounded,
-      label: 'Profile',
-    ),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final icons = ThemeController.instance.theme.icons;
+    final items = <({IconData icon, IconData activeIcon, String label})>[
+      (
+        icon: icons.discover,
+        activeIcon: icons.discoverActive,
+        label: 'Discover',
+      ),
+      (
+        icon: icons.feed,
+        activeIcon: icons.feedActive,
+        label: 'Feed',
+      ),
+      (
+        icon: icons.chats,
+        activeIcon: icons.chatsActive,
+        label: 'Chats',
+      ),
+      (
+        icon: icons.profile,
+        activeIcon: icons.profileActive,
+        label: 'Profile',
+      ),
+    ];
     return SafeArea(
       top: false,
       minimum: const EdgeInsets.fromLTRB(14, 0, 14, 10),
       child: Container(
         height: 66,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF23161E), Color(0xFF150D12)],
-          ),
+          gradient: AppGradients.navBackground,
           borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: Colors.white.withOpacity(0.07)),
+          border: Border.all(color: AppColors.border.withOpacity(0.65)),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withOpacity(0.55),
@@ -536,7 +559,7 @@ class _LoveHubBottomNav extends StatelessWidget {
           borderRadius: BorderRadius.circular(26),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final itemWidth = constraints.maxWidth / _items.length;
+              final itemWidth = constraints.maxWidth / items.length;
               return Stack(
                 children: [
                   AnimatedPositioned(
@@ -573,10 +596,10 @@ class _LoveHubBottomNav extends StatelessWidget {
                   ),
                   Row(
                     children: [
-                      for (var i = 0; i < _items.length; i++)
+                      for (var i = 0; i < items.length; i++)
                         Expanded(
                           child: _BottomNavItem(
-                            item: _items[i],
+                            item: items[i],
                             selected: i == index,
                             badgeCount: i == 2 ? unreadMessages : 0,
                             onTap: () {

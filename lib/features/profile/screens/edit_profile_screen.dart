@@ -239,7 +239,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                     ),
                                     child: Container(
                                       padding: const EdgeInsets.all(3),
-                                      decoration: const BoxDecoration(
+                                      decoration:       BoxDecoration(
                                         color: AppColors.background,
                                         shape: BoxShape.circle,
                                       ),
@@ -405,7 +405,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                                 ),
                                               ),
                                             ),
-                                            const Icon(
+                                                  Icon(
                                               Icons.calendar_today_outlined,
                                               size: 15,
                                               color: AppColors.accent,

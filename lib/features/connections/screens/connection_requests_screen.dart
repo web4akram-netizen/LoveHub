@@ -87,7 +87,7 @@ class _ConnectionRequestsScreenState extends State<ConnectionRequestsScreen> {
         }
         _showSnack(
           accept
-              ? 'Connected with ${item.name} • Unlimited chat unlocked.'
+              ? 'Connected with ${item.name}.'
               : 'Request from ${item.name} declined.',
         );
         await _load(silent: true);

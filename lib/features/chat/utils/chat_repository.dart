@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'chat_read_store.dart';
@@ -8,6 +10,9 @@ class ChatMessage {
     required this.senderId,
     required this.body,
     required this.createdAt,
+    this.messageType = 'text',
+    this.mediaUrl,
+    this.mediaDurationMs,
     this.readAt,
   });
 
@@ -15,10 +20,17 @@ class ChatMessage {
   final String senderId;
   final String body;
   final DateTime createdAt;
+  final String messageType;
+  final String? mediaUrl;
+  final int? mediaDurationMs;
 
   /// When the other participant read this message (server timestamp).
   /// Null means it is still unread / not yet seen.
   final DateTime? readAt;
+
+  bool get isImage => messageType == 'image';
+  bool get isVoice => messageType == 'voice';
+  bool get hasMedia => (isImage || isVoice) && (mediaUrl ?? '').trim().isNotEmpty;
 
   ChatMessage copyWith({DateTime? readAt}) {
     return ChatMessage(
@@ -26,8 +38,23 @@ class ChatMessage {
       senderId: senderId,
       body: body,
       createdAt: createdAt,
+      messageType: messageType,
+      mediaUrl: mediaUrl,
+      mediaDurationMs: mediaDurationMs,
       readAt: readAt ?? this.readAt,
     );
+  }
+
+  static String previewFor(String body, String messageType) {
+    final clean = body.trim();
+    if (messageType == 'image' && (clean.isEmpty || clean == '[Photo]')) {
+      return '[Photo]';
+    }
+    if (messageType == 'voice' &&
+        (clean.isEmpty || clean == '[Voice message]')) {
+      return '[Voice message]';
+    }
+    return clean;
   }
 }
 
@@ -240,12 +267,28 @@ class ChatRepository {
   }
 
   Future<List<ChatMessage>> loadMessages(String conversationId) async {
-    final rows = await _client
-        .from('messages')
-        .select('id, sender_id, body, created_at, read_at')
-        .eq('conversation_id', conversationId)
-        .order('created_at', ascending: true)
-        .limit(200);
+    List<Map<String, dynamic>> rows;
+    try {
+      final raw = await _client
+          .from('messages')
+          .select(
+            'id, sender_id, body, message_type, media_url, '
+            'media_duration_ms, created_at, read_at',
+          )
+          .eq('conversation_id', conversationId)
+          .order('created_at', ascending: true)
+          .limit(200);
+      rows = [for (final row in raw) Map<String, dynamic>.from(row)];
+    } catch (_) {
+      // Older deployments without migration 014 fall back to text columns.
+      final raw = await _client
+          .from('messages')
+          .select('id, sender_id, body, created_at, read_at')
+          .eq('conversation_id', conversationId)
+          .order('created_at', ascending: true)
+          .limit(200);
+      rows = [for (final row in raw) Map<String, dynamic>.from(row)];
+    }
 
     return [
       for (final row in rows)
@@ -254,9 +297,68 @@ class ChatRepository {
           senderId: row['sender_id'] as String,
           body: (row['body'] as String?) ?? '',
           createdAt: _parseDate(row['created_at']) ?? DateTime.now(),
+          messageType: (row['message_type'] as String?) ?? 'text',
+          mediaUrl: (row['media_url'] as String?)?.trim(),
+          mediaDurationMs: _asIntOrNull(row['media_duration_ms']),
           readAt: _parseDate(row['read_at']),
         ),
     ];
+  }
+
+  /// Uploads a chat image or voice file into the public `chat-media` bucket
+  /// under the signed-in user's folder and returns its public URL.
+  Future<String> uploadChatMedia({
+    required Uint8List bytes,
+    required String extension,
+    required bool isVoice,
+  }) async {
+    final me = _client.auth.currentUser;
+    if (me == null) throw StateError('Not signed in.');
+    final ext = extension.toLowerCase().replaceAll('.', '');
+    final safeExt = ext.isEmpty ? (isVoice ? 'm4a' : 'jpg') : ext;
+    final kind = isVoice ? 'voice' : 'photo';
+    final path =
+        '${me.id}/${DateTime.now().millisecondsSinceEpoch}_$kind.$safeExt';
+    final contentType = _mediaContentType(safeExt, isVoice: isVoice);
+    await _client.storage.from('chat-media').uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(
+            upsert: false,
+            cacheControl: '3600',
+            contentType: contentType,
+          ),
+        );
+    return _client.storage.from('chat-media').getPublicUrl(path);
+  }
+
+  Future<SendMessageResult> sendMediaMessage({
+    required String recipientId,
+    required String body,
+    required String messageType,
+    required String mediaUrl,
+    int? mediaDurationMs,
+  }) async {
+    final res = await _client.rpc(
+      'send_media_message_guarded',
+      params: {
+        'p_recipient_id': recipientId,
+        'p_body': body,
+        'p_reply_gate_limit': replyGateLimit,
+        'p_message_type': messageType,
+        'p_media_url': mediaUrl,
+        'p_media_duration_ms': mediaDurationMs,
+      },
+    );
+
+    final map = Map<String, dynamic>.from(res as Map);
+    return SendMessageResult(
+      ok: map['ok'] == true,
+      error: map['error'] as String?,
+      conversationId: map['conversation_id'] as String?,
+      unrepliedStreak: (map['unreplied_streak'] as num?)?.toInt() ?? 0,
+      unlimited: map['unlimited_chat'] == true,
+    );
   }
 
   Future<ConversationState?> loadConversationState(
@@ -391,7 +493,6 @@ class ChatRepository {
       final otherName = _displayName(other);
       final avatarUrl = (other?['avatar_url'] as String?) ?? '';
       if (unread &&
-          last != null &&
           (latestUnread == null ||
               last.createdAt.isAfter(latestUnread.createdAt))) {
         latestUnread = LatestUnreadMessage(
@@ -434,20 +535,71 @@ class ChatRepository {
   }
 
   Future<ChatMessage?> _lastMessage(String conversationId) async {
-    final row = await _client
-        .from('messages')
-        .select('id, sender_id, body, created_at')
-        .eq('conversation_id', conversationId)
-        .order('created_at', ascending: false)
-        .limit(1)
-        .maybeSingle();
+    Map<String, dynamic>? row;
+    try {
+      final raw = await _client
+          .from('messages')
+          .select('id, sender_id, body, message_type, created_at')
+          .eq('conversation_id', conversationId)
+          .order('created_at', ascending: false)
+          .limit(1)
+          .maybeSingle();
+      row = raw == null ? null : Map<String, dynamic>.from(raw);
+    } catch (_) {
+      final raw = await _client
+          .from('messages')
+          .select('id, sender_id, body, created_at')
+          .eq('conversation_id', conversationId)
+          .order('created_at', ascending: false)
+          .limit(1)
+          .maybeSingle();
+      row = raw == null ? null : Map<String, dynamic>.from(raw);
+    }
     if (row == null) return null;
+    final type = (row['message_type'] as String?) ?? 'text';
+    final body = (row['body'] as String?) ?? '';
     return ChatMessage(
       id: row['id'] as String,
       senderId: row['sender_id'] as String,
-      body: (row['body'] as String?) ?? '',
+      body: body,
+      messageType: type,
       createdAt: _parseDate(row['created_at']) ?? DateTime.now(),
     );
+  }
+
+  static String _mediaContentType(String ext, {required bool isVoice}) {
+    switch (ext) {
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      case 'gif':
+        return 'image/gif';
+      case 'm4a':
+        return 'audio/mp4';
+      case 'aac':
+        return 'audio/aac';
+      case 'mp3':
+        return 'audio/mpeg';
+      case '3gp':
+        return 'audio/3gpp';
+      case 'ogg':
+        return 'audio/ogg';
+      case 'wav':
+        return 'audio/wav';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      default:
+        return isVoice ? 'audio/mp4' : 'image/jpeg';
+    }
+  }
+
+  static int? _asIntOrNull(Object? value) {
+    if (value == null) return null;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
+    return null;
   }
 
   /// Matches `users_ordered` (user_a < user_b) uuid ordering from schema.sql.

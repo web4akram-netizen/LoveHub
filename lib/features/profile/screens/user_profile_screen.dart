@@ -147,7 +147,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         setState(() => _connectionStatus = status);
         _showSnack(
           accept
-              ? 'Connected with $_displayName • Unlimited chat unlocked.'
+              ? 'Connected with $_displayName.'
               : 'Request from $_displayName declined.',
         );
       } else {
@@ -165,9 +165,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Unfriend $_displayName?'),
+        title: Text('Disconnect from $_displayName?'),
         content: const Text(
-          'Unlimited chat will end and the 5-message reply limit will apply '
+          'Your connection will end and the 5-message reply limit will apply '
           'again. You can send a new connection request later.',
         ),
         actions: [
@@ -181,7 +181,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Unfriend'),
+            child: const Text('Disconnect'),
           ),
         ],
       ),
@@ -518,7 +518,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                             color: AppColors.success.withOpacity(0.3),
                           ),
                         ),
-                        child: const Row(
+                        child:       Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
@@ -597,7 +597,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     child: Text(
                       switch (_connectionStatus) {
                         ConnectionStatus.accepted =>
-                          'Connected • Unlimited Chat',
+                          'Connected',
                         ConnectionStatus.pendingSent => 'Request Sent',
                         ConnectionStatus.pendingReceived =>
                           'Connection request',
@@ -621,13 +621,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   ConnectionStatus.pendingSent =>
                     'Your connection request is waiting for $name to accept.',
                   ConnectionStatus.pendingReceived =>
-                    '$name wants to connect with you. Accept to unlock unlimited chat.',
+                    '$name wants to connect with you. Accept to connect.',
                   ConnectionStatus.declined =>
                     'Your previous request was declined. You can send a new connection request.',
                   ConnectionStatus.disconnected =>
                     'You are not connected. Chat uses the 5-message reply limit until you reconnect.',
                   ConnectionStatus.none =>
-                    'Connect with $name to unlock unlimited chat. Until then, the 5-message reply limit applies.',
+                    'Connect with $name to remove the 5-message reply limit. Until then, the 5-message reply limit applies.',
                 },
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: AppColors.textSecondary.withOpacity(0.88),
@@ -668,7 +668,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                          Icon(
                       Icons.block_rounded,
                       size: 18,
                       color: AppColors.error,
@@ -728,7 +728,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
               foregroundColor: AppColors.textSecondary,
-              side: const BorderSide(color: AppColors.border),
+              side:       BorderSide(color: AppColors.border),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),

@@ -28,6 +28,8 @@ class FeedPost {
   final bool savedByMe;
 
   FeedPost copyWith({
+    String? body,
+    String? imageUrl,
     int? likeCount,
     bool? likedByMe,
     bool? savedByMe,
@@ -37,8 +39,8 @@ class FeedPost {
       authorId: authorId,
       authorName: authorName,
       authorAvatarUrl: authorAvatarUrl,
-      body: body,
-      imageUrl: imageUrl,
+      body: body ?? this.body,
+      imageUrl: imageUrl ?? this.imageUrl,
       createdAt: createdAt,
       likeCount: likeCount ?? this.likeCount,
       likedByMe: likedByMe ?? this.likedByMe,
@@ -283,6 +285,115 @@ class FeedRepository {
           savedByMe: true,
         ),
     ];
+  }
+
+  /// Loads the signed-in user's own posts, newest first.
+  Future<List<FeedPost>> loadMyPosts() async {
+    final me = _client.auth.currentUser;
+    if (me == null) throw StateError('Not signed in.');
+
+    final rows = await _client
+        .from('posts')
+        .select('id, author_id, body, image_url, created_at')
+        .eq('author_id', me.id)
+        .order('created_at', ascending: false)
+        .limit(100);
+    if (rows.isEmpty) return const [];
+
+    final visible = [
+      for (final row in rows) Map<String, dynamic>.from(row),
+    ];
+    final meRow = await _client
+        .from('users')
+        .select('id, full_name, avatar_url')
+        .eq('id', me.id)
+        .maybeSingle();
+    final myName = _nameOf(meRow == null ? null : Map<String, dynamic>.from(meRow));
+    final myAvatar = (meRow?['avatar_url'] as String?) ?? '';
+
+    final postIds = {for (final row in visible) row['id'] as String};
+    final likeRows = await _loadLikeRows(postIds);
+    final savedIds = await _loadSavedIds(postIds);
+
+    final likeCounts = <String, int>{};
+    final likedByMe = <String>{};
+    for (final like in likeRows) {
+      final postId = like['post_id'];
+      if (postId is! String) continue;
+      likeCounts[postId] = (likeCounts[postId] ?? 0) + 1;
+      if (like['user_id'] == me.id) likedByMe.add(postId);
+    }
+
+    return [
+      for (final row in visible)
+        FeedPost(
+          id: row['id'] as String,
+          authorId: me.id,
+          authorName: myName,
+          authorAvatarUrl: myAvatar,
+          body: (row['body'] as String?)?.trim() ?? '',
+          imageUrl: (row['image_url'] as String?) ?? '',
+          createdAt:
+              DateTime.tryParse(row['created_at'] as String) ?? DateTime.now(),
+          likeCount: likeCounts[row['id'] as String] ?? 0,
+          likedByMe: likedByMe.contains(row['id'] as String),
+          savedByMe: savedIds.contains(row['id'] as String),
+        ),
+    ];
+  }
+
+  /// Updates the signed-in user's own post. Returns the new image URL when the
+  /// image changed (`''` when removed), or null when the existing image stays.
+  Future<String?> updatePost({
+    required String postId,
+    required String body,
+    Uint8List? imageBytes,
+    String? imageExtension,
+    bool removeImage = false,
+  }) async {
+    final me = _client.auth.currentUser;
+    if (me == null) throw StateError('Not signed in.');
+
+    String? nextImageUrl;
+    if (imageBytes != null) {
+      final ext = (imageExtension ?? 'jpg').toLowerCase().replaceAll('.', '');
+      final safeExt = ext.isEmpty ? 'jpg' : ext;
+      final path = '${me.id}/${DateTime.now().millisecondsSinceEpoch}.$safeExt';
+      await _client.storage.from(imageBucket).uploadBinary(
+            path,
+            imageBytes,
+            fileOptions: FileOptions(
+              upsert: false,
+              cacheControl: '3600',
+              contentType: _contentType(safeExt),
+            ),
+          );
+      nextImageUrl = _client.storage.from(imageBucket).getPublicUrl(path);
+    } else if (removeImage) {
+      nextImageUrl = '';
+    }
+
+    final updates = <String, dynamic>{
+      'body': body.trim(),
+      if (nextImageUrl != null) 'image_url': nextImageUrl,
+    };
+    await _client
+        .from('posts')
+        .update(updates)
+        .eq('id', postId)
+        .eq('author_id', me.id);
+    return nextImageUrl;
+  }
+
+  /// Deletes the signed-in user's own post (RLS also enforces ownership).
+  Future<void> deletePost(String postId) async {
+    final me = _client.auth.currentUser;
+    if (me == null) throw StateError('Not signed in.');
+    await _client
+        .from('posts')
+        .delete()
+        .eq('id', postId)
+        .eq('author_id', me.id);
   }
 
   Future<List<Map<String, dynamic>>> _loadLikeRows(Set<String> postIds) async {

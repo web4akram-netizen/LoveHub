@@ -175,7 +175,7 @@ class ConversationTile extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
+                              Icon(
                           Icons.hourglass_bottom_rounded,
                           size: 12,
                           color: AppColors.warning,
