@@ -12,9 +12,12 @@ import '../../notifications/widgets/notification_bell_button.dart';
 import '../utils/profile_repository.dart';
 import '../widgets/profile_skeleton.dart';
 import 'blocked_users_screen.dart';
+import 'chat_background_picker_screen.dart';
 import 'edit_profile_screen.dart';
+import 'font_picker_screen.dart';
 import 'my_posts_screen.dart';
 import 'saved_posts_screen.dart';
+import 'taskbar_icons_picker_screen.dart';
 import 'theme_picker_screen.dart';
 
 class MyProfileSettingsScreen extends StatefulWidget {
@@ -149,6 +152,24 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
   Future<void> _openThemes() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(builder: (_) => const ThemePickerScreen()),
+    );
+  }
+
+  Future<void> _openFonts() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const FontPickerScreen()),
+    );
+  }
+
+  Future<void> _openChatBackgrounds() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const ChatBackgroundPickerScreen()),
+    );
+  }
+
+  Future<void> _openTaskbarIcons() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const TaskbarIconsPickerScreen()),
     );
   }
 
@@ -758,11 +779,36 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
         GlassCard(
           padding: EdgeInsets.zero,
           radius: 20,
-          child: _SettingsTile(
-            icon: Icons.palette_rounded,
-            title: 'Theme',
-            subtitle: 'Change colors, icons, fonts and chat background',
-            onTap: _openThemes,
+          child: Column(
+            children: [
+              _SettingsTile(
+                icon: Icons.palette_rounded,
+                title: 'Theme',
+                subtitle: 'Change colors and overall mood',
+                onTap: _openThemes,
+              ),
+              const _MenuDivider(),
+              _SettingsTile(
+                icon: Icons.text_fields_rounded,
+                title: 'Font',
+                subtitle: 'Choose the font used across the app',
+                onTap: _openFonts,
+              ),
+              const _MenuDivider(),
+              _SettingsTile(
+                icon: Icons.wallpaper_rounded,
+                title: 'Chat Background',
+                subtitle: 'Choose the image behind your chats',
+                onTap: _openChatBackgrounds,
+              ),
+              const _MenuDivider(),
+              _SettingsTile(
+                icon: Icons.dashboard_customize_rounded,
+                title: 'Taskbar Icons',
+                subtitle: 'Change the bottom navigation icon style',
+                onTap: _openTaskbarIcons,
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 20),

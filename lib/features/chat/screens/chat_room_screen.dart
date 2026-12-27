@@ -898,7 +898,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final chatBackground = ThemeController.instance.theme.chatBackground;
+    final chatBackground = ThemeController.instance.chatBackground;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -1269,7 +1269,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 children: [
                   _InputIconButton(
                     tooltip: 'Send photo',
-                    icon: ThemeController.instance.theme.icons.image,
+                    icon: ThemeController.instance.icons.image,
                     busy: _mediaSending,
                     onTap: _canSendNow ? _pickAndSendImage : null,
                   ),
@@ -1312,7 +1312,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   const SizedBox(width: 6),
                   _InputIconButton(
                     tooltip: 'Record voice message',
-                    icon: ThemeController.instance.theme.icons.mic,
+                    icon: ThemeController.instance.icons.mic,
                     busy: _recordBusy,
                     onTap: _canSendNow || _recording ? _toggleRecording : null,
                   ),
@@ -1347,7 +1347,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                 ),
                               )
                             : Icon(
-                                ThemeController.instance.theme.icons.send,
+                                ThemeController.instance.icons.send,
                                 size: 20,
                                 color: Colors.white,
                               ),

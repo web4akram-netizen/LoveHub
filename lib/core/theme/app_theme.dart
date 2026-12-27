@@ -114,11 +114,15 @@ abstract final class AppTheme {
         ThemeControllerData.activeId,
       ));
 
-  static ThemeData forSpec(LoveHubThemeSpec spec) {
+  static ThemeData forSpec(
+    LoveHubThemeSpec spec, {
+    LoveHubFontSpec? font,
+  }) {
     AppColors.activatePalette(spec.palette);
     final p = spec.palette;
-    final bodyFont = spec.fontFamily;
-    final headingFont = spec.headingFontFamily ?? spec.fontFamily;
+    final activeFont = font ?? LoveHubFonts.forTheme(spec);
+    final bodyFont = activeFont.fontFamily;
+    final headingFont = activeFont.headingFontFamily ?? activeFont.fontFamily;
 
     TextStyle? heading(TextStyle? style) => headingFont == null
         ? style

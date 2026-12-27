@@ -79,11 +79,11 @@ class _LoveHubAppState extends State<LoveHubApp> {
 
   @override
   Widget build(BuildContext context) {
-    final spec = ThemeController.instance.theme;
+    final controller = ThemeController.instance;
     return MaterialApp(
       title: 'LoveHub',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.forSpec(spec),
+      theme: AppTheme.forSpec(controller.theme, font: controller.font),
       home: const _AuthGate(),
     );
   }
@@ -509,7 +509,7 @@ class _LoveHubBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icons = ThemeController.instance.theme.icons;
+    final icons = ThemeController.instance.icons;
     final items = <({IconData icon, IconData activeIcon, String label})>[
       (
         icon: icons.discover,
@@ -753,6 +753,7 @@ class _BottomNavItemState extends State<_BottomNavItem> {
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
               style: TextStyle(
+                fontFamily: Theme.of(context).textTheme.labelSmall?.fontFamily,
                 fontSize: 10,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 color: selected ? Colors.white : AppColors.textMuted,

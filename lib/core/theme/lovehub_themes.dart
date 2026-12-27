@@ -671,3 +671,259 @@ abstract final class LoveHubThemes {
   static List<LoveHubThemeSpec> forCategory(LoveHubThemeCategory category) =>
       [for (final theme in all) if (theme.category == category) theme];
 }
+/// Selectable app-wide font family. Every user can pick any font
+/// independently from the active color theme.
+class LoveHubFontSpec {
+  const LoveHubFontSpec({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.fontFamily,
+    required this.headingFontFamily,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final String? fontFamily;
+  final String? headingFontFamily;
+}
+
+abstract final class LoveHubFonts {
+  static const String defaultFontId = 'classic';
+
+  static const List<LoveHubFontSpec> all = <LoveHubFontSpec>[
+    LoveHubFontSpec(
+      id: defaultFontId,
+      name: 'Classic',
+      description: 'Clean system font',
+      fontFamily: null,
+      headingFontFamily: null,
+    ),
+    LoveHubFontSpec(
+      id: 'poppins',
+      name: 'Poppins',
+      description: 'Modern geometric sans',
+      fontFamily: 'Poppins',
+      headingFontFamily: 'Poppins',
+    ),
+    LoveHubFontSpec(
+      id: 'montserrat',
+      name: 'Montserrat',
+      description: 'Bold urban sans',
+      fontFamily: 'Montserrat',
+      headingFontFamily: 'Montserrat',
+    ),
+    LoveHubFontSpec(
+      id: 'playfair',
+      name: 'Playfair Display',
+      description: 'Elegant editorial serif',
+      fontFamily: 'PlayfairDisplay',
+      headingFontFamily: 'PlayfairDisplay',
+    ),
+    LoveHubFontSpec(
+      id: 'cinzel',
+      name: 'Cinzel',
+      description: 'Engraved Roman capitals',
+      fontFamily: 'Cinzel',
+      headingFontFamily: 'Cinzel',
+    ),
+    LoveHubFontSpec(
+      id: 'quicksand',
+      name: 'Quicksand',
+      description: 'Soft rounded sans',
+      fontFamily: 'Quicksand',
+      headingFontFamily: 'Quicksand',
+    ),
+    LoveHubFontSpec(
+      id: 'cormorant',
+      name: 'Cormorant Garamond',
+      description: 'Refined literary serif',
+      fontFamily: 'CormorantGaramond',
+      headingFontFamily: 'CormorantGaramond',
+    ),
+  ];
+
+  static LoveHubFontSpec get defaultFont =>
+      all.firstWhere((font) => font.id == defaultFontId);
+
+  static LoveHubFontSpec byId(String? id) {
+    if (id != null) {
+      for (final font in all) {
+        if (font.id == id) return font;
+      }
+    }
+    return defaultFont;
+  }
+
+  static LoveHubFontSpec forTheme(LoveHubThemeSpec theme) {
+    final family = theme.fontFamily;
+    if (family == null) return defaultFont;
+    for (final font in all) {
+      if (font.fontFamily == family) return font;
+    }
+    return defaultFont;
+  }
+}
+
+/// Selectable image used behind the chat conversation.
+class LoveHubChatBackgroundSpec {
+  const LoveHubChatBackgroundSpec({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.asset,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final String asset;
+}
+
+abstract final class LoveHubChatBackgrounds {
+  static const String defaultBackgroundId = 'rose';
+
+  static const List<LoveHubChatBackgroundSpec> all =
+      <LoveHubChatBackgroundSpec>[
+    LoveHubChatBackgroundSpec(
+      id: defaultBackgroundId,
+      name: 'Rose',
+      description: 'Soft crimson petals',
+      asset: 'assets/chat_backgrounds/rose.png',
+    ),
+    LoveHubChatBackgroundSpec(
+      id: 'ocean',
+      name: 'Ocean',
+      description: 'Deep blue waves',
+      asset: 'assets/chat_backgrounds/ocean.png',
+    ),
+    LoveHubChatBackgroundSpec(
+      id: 'emerald',
+      name: 'Emerald',
+      description: 'Quiet forest glow',
+      asset: 'assets/chat_backgrounds/emerald.png',
+    ),
+    LoveHubChatBackgroundSpec(
+      id: 'gold',
+      name: 'Gold',
+      description: 'Warm gilded light',
+      asset: 'assets/chat_backgrounds/gold.png',
+    ),
+    LoveHubChatBackgroundSpec(
+      id: 'lavender',
+      name: 'Lavender',
+      description: 'Dreamy violet mist',
+      asset: 'assets/chat_backgrounds/lavender.png',
+    ),
+    LoveHubChatBackgroundSpec(
+      id: 'cherry',
+      name: 'Cherry',
+      description: 'Spring blossom pink',
+      asset: 'assets/chat_backgrounds/cherry.png',
+    ),
+    LoveHubChatBackgroundSpec(
+      id: 'peach',
+      name: 'Peach',
+      description: 'Warm coral sunset',
+      asset: 'assets/chat_backgrounds/peach.png',
+    ),
+    LoveHubChatBackgroundSpec(
+      id: 'steel',
+      name: 'Steel',
+      description: 'Cool arctic blue',
+      asset: 'assets/chat_backgrounds/steel.png',
+    ),
+    LoveHubChatBackgroundSpec(
+      id: 'amethyst',
+      name: 'Amethyst',
+      description: 'Jewel violet night',
+      asset: 'assets/chat_backgrounds/amethyst.png',
+    ),
+    LoveHubChatBackgroundSpec(
+      id: 'bronze',
+      name: 'Bronze',
+      description: 'Smoked amber metal',
+      asset: 'assets/chat_backgrounds/bronze.png',
+    ),
+  ];
+
+  static LoveHubChatBackgroundSpec get defaultBackground => all.firstWhere(
+        (background) => background.id == defaultBackgroundId,
+      );
+
+  static LoveHubChatBackgroundSpec byId(String? id) {
+    if (id != null) {
+      for (final background in all) {
+        if (background.id == id) return background;
+      }
+    }
+    return defaultBackground;
+  }
+
+  static LoveHubChatBackgroundSpec forTheme(LoveHubThemeSpec theme) {
+    for (final background in all) {
+      if (background.asset == theme.chatBackground) return background;
+    }
+    return defaultBackground;
+  }
+}
+
+/// Selectable bottom taskbar / navigation icon style.
+class LoveHubIconPackSpec {
+  const LoveHubIconPackSpec({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.icons,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final LoveHubIcons icons;
+}
+
+abstract final class LoveHubIconPackCatalog {
+  static const String defaultPackId = 'rounded';
+
+  static const List<LoveHubIconPackSpec> all = <LoveHubIconPackSpec>[
+    LoveHubIconPackSpec(
+      id: defaultPackId,
+      name: 'Rounded',
+      description: 'Soft friendly curves',
+      icons: LoveHubIconPacks.rounded,
+    ),
+    LoveHubIconPackSpec(
+      id: 'outlined',
+      name: 'Outlined',
+      description: 'Light airy line icons',
+      icons: LoveHubIconPacks.outlined,
+    ),
+    LoveHubIconPackSpec(
+      id: 'sharp',
+      name: 'Sharp',
+      description: 'Crisp angular edges',
+      icons: LoveHubIconPacks.sharp,
+    ),
+  ];
+
+  static LoveHubIconPackSpec get defaultPack =>
+      all.firstWhere((pack) => pack.id == defaultPackId);
+
+  static LoveHubIconPackSpec byId(String? id) {
+    if (id != null) {
+      for (final pack in all) {
+        if (pack.id == id) return pack;
+      }
+    }
+    return defaultPack;
+  }
+
+  static LoveHubIconPackSpec forTheme(LoveHubThemeSpec theme) {
+    for (final pack in all) {
+      if (identical(pack.icons, theme.icons)) return pack;
+    }
+    return defaultPack;
+  }
+}

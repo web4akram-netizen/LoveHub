@@ -77,7 +77,7 @@ class _ThemePickerScreenState extends State<ThemePickerScreen> {
                                   ),
                                 ),
                                 Text(
-                                  'All themes are available to everyone',
+                                  'Colors and presets · separate choices are kept',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.labelSmall?.copyWith(

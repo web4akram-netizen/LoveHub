@@ -112,7 +112,7 @@ class _MessageBubbleState extends State<MessageBubble> {
     final theme = Theme.of(context);
     final isMine = widget.isMine;
     final isRead = message.readAt != null;
-    final icons = ThemeController.instance.theme.icons;
+    final icons = ThemeController.instance.icons;
     final bubbleRadius = BorderRadius.only(
       topLeft: const Radius.circular(18),
       topRight: const Radius.circular(18),

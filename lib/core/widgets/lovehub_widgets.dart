@@ -828,7 +828,7 @@ class HeaderIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final themedIcon = icon == Icons.arrow_back_ios_new_rounded
-        ? ThemeController.instance.theme.icons.back
+        ? ThemeController.instance.icons.back
         : icon;
     final button = Container(
       width: 40,
