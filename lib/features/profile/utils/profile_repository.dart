@@ -201,17 +201,44 @@ class ProfileRepository {
     return _client.storage.from(avatarBucket).getPublicUrl(path);
   }
 
-  /// Removes a previous avatar object after a successful profile update, or
-  /// the newly uploaded object when the profile save fails.
-  Future<void> deleteAvatarUrl(
+  Future<bool> isAvatarUrlReferenced(String avatarUrl) async {
+    final url = avatarUrl.trim();
+    if (url.isEmpty) return false;
+    final row = await _client
+        .from('users')
+        .select('id')
+        .eq('avatar_url', url)
+        .limit(1)
+        .maybeSingle();
+    return row != null;
+  }
+
+  /// Removes a previous avatar only after confirming no users row references
+  /// it (or when the database check says it is safe).
+  Future<void> deleteAvatarIfUnreferenced(
     String avatarUrl, {
     required String userId,
   }) async {
-    await removeStorageObjectByUrl(
-      _client,
-      avatarBucket,
-      avatarUrl,
-      ownerPrefix: userId,
+    final path = storageObjectPathFromUrl(avatarUrl, avatarBucket);
+    if (path == null || !path.startsWith('$userId/')) return;
+    await removeMediaIfUnreferenced(
+      isReferenced: () => isAvatarUrlReferenced(avatarUrl),
+      remove: () => removeStorageObject(_client, avatarBucket, path),
+    );
+  }
+
+  /// Safe cleanup of a freshly uploaded avatar after a failed profile save.
+  Future<void> cleanupAvatarAfterFailure({
+    required String avatarUrl,
+    required String userId,
+    required Object error,
+  }) async {
+    final path = storageObjectPathFromUrl(avatarUrl, avatarBucket);
+    if (path == null || !path.startsWith('$userId/')) return;
+    await cleanupUploadedMediaAfterFailure(
+      error: error,
+      isReferenced: () => isAvatarUrlReferenced(avatarUrl),
+      remove: () => removeStorageObject(_client, avatarBucket, path),
     );
   }
 

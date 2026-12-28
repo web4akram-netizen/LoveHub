@@ -440,26 +440,54 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
   ) async {
     final prefs = await SharedPreferences.getInstance();
     final key = 'notified_notification_ids_$userId';
+    final watermarkKey = 'notified_notification_watermark_$userId';
     final stored = prefs.getStringList(key);
     final seen = <String>{
       ..._alertedNotificationIds,
       ...?stored,
     };
 
-    if (stored == null) {
-      // First run baseline: don't buzz for historical unread items.
-      final baseline = [for (final item in items) item.id];
-      for (final id in baseline) {
-        _alertedNotificationIds.add(id);
+    final watermarkRaw = prefs.getString(watermarkKey);
+    var watermark = DateTime.tryParse(watermarkRaw ?? '')?.toUtc();
+    if (watermark == null) {
+      // First run (or upgrade from the old 20-ID baseline): anchor to the
+      // newest existing unread server timestamp so historical backlog never
+      // alerts later as the top-20 tray snapshot changes.
+      var baseline = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+      for (final item in items) {
+        final created = item.createdAt.toUtc();
+        if (created.isAfter(baseline)) baseline = created;
+        _alertedNotificationIds.add(item.id);
       }
-      await prefs.setStringList(key, baseline.take(120).toList());
+      await prefs.setString(watermarkKey, baseline.toIso8601String());
+      final baselineIds = <String>[
+        for (final item in items) item.id,
+        ...?stored,
+      ];
+      await prefs.setStringList(
+        key,
+        baselineIds.toSet().take(120).toList(),
+      );
       return;
     }
 
     final fresh = [
       for (final item in items)
-        if (!item.isRead && !seen.contains(item.id)) item,
+        if (!item.isRead &&
+            !seen.contains(item.id) &&
+            item.createdAt.toUtc().isAfter(watermark))
+          item,
     ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+    // Advance the watermark over every item observed in this snapshot.
+    var nextWatermark = watermark;
+    for (final item in items) {
+      final created = item.createdAt.toUtc();
+      if (created.isAfter(nextWatermark)) nextWatermark = created;
+    }
+    if (nextWatermark.isAfter(watermark)) {
+      await prefs.setString(watermarkKey, nextWatermark.toIso8601String());
+    }
     if (fresh.isEmpty) return;
 
     for (final item in fresh) {
@@ -474,7 +502,7 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
 
     final updated = <String>[
       for (final item in fresh.reversed) item.id,
-      for (final id in stored)
+      for (final id in stored ?? const <String>[])
         if (!fresh.any((item) => item.id == id)) id,
     ];
     await prefs.setStringList(key, updated.take(120).toList());

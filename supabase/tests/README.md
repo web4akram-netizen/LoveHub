@@ -60,3 +60,24 @@ order by tablename;
 Also confirm in the Dashboard that `chat-images`/`chat-media` client downloads
 use signed URLs (`createSignedUrlsResult`) and that the `check_email_allowed`
 RPC is executable by `anon` and `authenticated` (it is granted in 015).
+
+# Follow-up verification (migration 016)
+
+Migration `016_audit_reply_gate_grants_locking.sql` hard-codes the 5-message
+Reply-Gate in both guarded messaging RPCs, adds advisory locks around sender
+rate limits and conversation creation, and replaces table-level `INSERT`/
+`UPDATE` grants on `public.users` with explicit column grants.
+
+Run the standalone PGlite check from a directory that has
+`@electric-sql/pglite` installed (the same setup as above):
+
+```bash
+cp /path/to/LoveHub/supabase/tests/016_audit_fixes_pglite.mjs .
+LOVEHUB_ROOT=/path/to/LoveHub node 016_audit_fixes_pglite.mjs
+```
+
+It loads the full schema and migrations, re-runs `016` for idempotency, verifies
+that text and media sends reject a sixth message even with
+`p_reply_gate_limit = 999`, and confirms `authenticated` cannot insert or
+update `is_suspended`, `phone_verified`, `is_email_verified`, or `email` on
+`public.users` while normal profile columns still work.

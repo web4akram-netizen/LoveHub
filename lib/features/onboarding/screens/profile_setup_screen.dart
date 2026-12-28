@@ -158,7 +158,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       AuthGuard.refresh(context);
     } catch (error) {
       if (uploadedAvatarUrl != null) {
-        await _repo.deleteAvatarUrl(uploadedAvatarUrl);
+        await _repo.cleanupAvatarAfterFailure(
+          avatarUrl: uploadedAvatarUrl,
+          userId: user.id,
+          error: error,
+        );
       }
       if (!mounted) return;
       setState(

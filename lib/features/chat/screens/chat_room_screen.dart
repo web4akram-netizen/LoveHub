@@ -1088,6 +1088,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       _sending = true;
       _sendError = null;
     });
+    // Clear immediately so users can keep typing; on failure restore only if
+    // they have not already typed a replacement draft.
+    _inputController.clear();
+    void restoreDraftIfEmpty() {
+      if (_inputController.text.isEmpty) {
+        _inputController.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      }
+    }
 
     try {
       final result = await _repo.sendMessage(
@@ -1095,10 +1106,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         body: text,
       );
       if (!mounted) return;
-      if (result.ok) _inputController.clear();
+      if (!result.ok) restoreDraftIfEmpty();
       await _handleSendResult(result);
     } catch (_) {
       if (!mounted) return;
+      restoreDraftIfEmpty();
       setState(() => _sendError = 'Message could not be sent. Please retry.');
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -1161,9 +1173,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       }
       if (!mounted) return;
       await _handleSendResult(result);
-    } catch (_) {
+    } catch (error) {
       if (uploadedUrl != null && !accepted) {
-        await _repo.deleteChatMediaUrl(uploadedUrl);
+        await _repo.cleanupChatMediaAfterFailure(uploadedUrl, error);
       }
       if (!mounted) return;
       setState(() => _sendError = 'Photo could not be sent. Please retry.');
@@ -1312,9 +1324,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       }
       if (!mounted) return;
       await _handleSendResult(result);
-    } catch (_) {
+    } catch (error) {
       if (uploadedUrl != null && !accepted) {
-        await _repo.deleteChatMediaUrl(uploadedUrl);
+        await _repo.cleanupChatMediaAfterFailure(uploadedUrl, error);
       }
       if (!mounted) return;
       setState(() => _sendError = 'Voice message could not be sent. Please retry.');

@@ -82,7 +82,9 @@ class AppNotification {
 
 
 /// Lightweight unread snapshot used by the main shell: exact server unread
-/// count plus the newest unread rows for tray alerts.
+/// count plus the newest unread rows for tray alerts. Baseline suppression is
+/// handled in the shell with a persisted timestamp watermark, not by treating
+/// this limited row list as the complete unread ID set.
 class NotificationUnreadSnapshot {
   const NotificationUnreadSnapshot({
     required this.unreadCount,

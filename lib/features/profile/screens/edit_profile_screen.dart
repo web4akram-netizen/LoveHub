@@ -164,7 +164,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       if (uploadedAvatarUrl != null &&
           previousAvatarUrl.isNotEmpty &&
           previousAvatarUrl != uploadedAvatarUrl) {
-        await _repo.deleteAvatarUrl(
+        await _repo.deleteAvatarIfUnreferenced(
           previousAvatarUrl,
           userId: user.id,
         );
@@ -173,7 +173,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       Navigator.of(context).pop(true);
     } catch (error) {
       if (!avatarSaved && uploadedAvatarUrl != null) {
-        await _repo.deleteAvatarUrl(uploadedAvatarUrl, userId: user.id);
+        await _repo.cleanupAvatarAfterFailure(
+          avatarUrl: uploadedAvatarUrl,
+          userId: user.id,
+          error: error,
+        );
       }
       if (!mounted) return;
       setState(

@@ -325,39 +325,26 @@ class ChatRepository {
     return 0;
   }
 
-  /// Loads the newest [limit] messages (returned oldest-first for display)
-  /// with a keyset cursor for loading older pages on scroll-up.
-  Future<ChatMessagePage> loadMessagePage(
-    String conversationId, {
-    DateTime? beforeCreatedAt,
-    String? beforeId,
-    int limit = defaultMessagePageSize,
-  }) async {
-    final safeLimit = limit < 1 ? 1 : limit;
-    List<Map<String, dynamic>> rawRows;
-    try {
-      rawRows = await _fetchMessageRows(
-        conversationId,
-        columns: _messageColumns,
-        beforeCreatedAt: beforeCreatedAt,
-        beforeId: beforeId,
-        limit: safeLimit,
-        ascending: false,
-      );
-    } catch (_) {
-      // Older deployments without migration 014 fall back to text columns.
-      rawRows = await _fetchMessageRows(
-        conversationId,
-        columns: _legacyMessageColumns,
-        beforeCreatedAt: beforeCreatedAt,
-        beforeId: beforeId,
-        limit: safeLimit,
-        ascending: false,
-      );
-    }
+  /// Detects missing media-column/schema errors only. Network timeouts and
+  /// transport errors must surface instead of triggering the legacy query.
+  static bool isMissingMessageColumnError(Object error) {
+    if (error is! PostgrestException) return false;
+    final code = (error.code ?? '').trim();
+    if (code == 'PGRST204' || code == '42703') return true;
+    final message = error.message.toLowerCase();
+    return message.contains('schema cache') ||
+        (message.contains('column') && message.contains('does not exist'));
+  }
 
+  /// Builds a page from rows fetched with `limit + 1` so [hasMore] reflects
+  /// whether another older page exists, then trims the extra row.
+  static ChatMessagePage buildMessagePage(
+    List<Map<String, dynamic>> rawRows, {
+    required int limit,
+  }) {
+    final safeLimit = limit < 1 ? 1 : limit;
     final hasMore = rawRows.length > safeLimit;
-    final pageRows = rawRows.take(safeLimit).toList();
+    final pageRows = rawRows.take(safeLimit).toList(growable: false);
     final oldestRow = pageRows.isEmpty ? null : pageRows.last;
     final messages = [
       for (final row in pageRows.reversed) ChatMessage.fromRow(row),
@@ -373,6 +360,25 @@ class ChatRepository {
     );
   }
 
+  /// Loads the newest [limit] messages (returned oldest-first for display)
+  /// with a keyset cursor for loading older pages on scroll-up.
+  Future<ChatMessagePage> loadMessagePage(
+    String conversationId, {
+    DateTime? beforeCreatedAt,
+    String? beforeId,
+    int limit = defaultMessagePageSize,
+  }) async {
+    final safeLimit = limit < 1 ? 1 : limit;
+    final rawRows = await _fetchMessageRowsWithLegacyFallback(
+      conversationId,
+      beforeCreatedAt: beforeCreatedAt,
+      beforeId: beforeId,
+      limit: safeLimit + 1,
+      ascending: false,
+    );
+    return buildMessagePage(rawRows, limit: safeLimit);
+  }
+
   Future<List<ChatMessage>> loadMessages(String conversationId) async {
     final page = await loadMessagePage(conversationId);
     return page.messages;
@@ -380,6 +386,8 @@ class ChatRepository {
 
   /// Fetches messages newer than the given `(created_at, id)` cursor in
   /// ascending order. Used for scoped delta polling as a Realtime fallback.
+  /// Keeps paging when a page hits [limit] so a backlog accumulated during a
+  /// Realtime disconnect is fully backfilled.
   Future<List<ChatMessage>> loadMessagesAfter(
     String conversationId, {
     required DateTime afterCreatedAt,
@@ -387,27 +395,76 @@ class ChatRepository {
     int limit = 50,
   }) async {
     final safeLimit = limit < 1 ? 1 : limit;
-    List<Map<String, dynamic>> rawRows;
+    final messages = <ChatMessage>[];
+    final seenIds = <String>{};
+    var cursorCreatedAt = afterCreatedAt;
+    var cursorId = afterId;
+
+    // Bounded safety guard against malformed cursor responses.
+    for (var pageIndex = 0; pageIndex < 200; pageIndex++) {
+      final rawRows = await _fetchMessageRowsWithLegacyFallback(
+        conversationId,
+        afterCreatedAt: cursorCreatedAt,
+        afterId: cursorId,
+        limit: safeLimit,
+        ascending: true,
+      );
+      if (rawRows.isEmpty) break;
+
+      for (final row in rawRows) {
+        final message = ChatMessage.fromRow(row);
+        if (seenIds.add(message.id)) messages.add(message);
+      }
+      if (rawRows.length < safeLimit) break;
+
+      final lastRow = rawRows.last;
+      final nextCreatedAt = _parseDate(lastRow['created_at']);
+      final nextId = lastRow['id'] as String?;
+      if (nextCreatedAt == null || nextId == null) break;
+      final didAdvance = nextCreatedAt.isAfter(cursorCreatedAt) ||
+          (nextCreatedAt.isAtSameMomentAs(cursorCreatedAt) &&
+              nextId != cursorId);
+      if (!didAdvance) break;
+      cursorCreatedAt = nextCreatedAt;
+      cursorId = nextId;
+    }
+    return messages;
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchMessageRowsWithLegacyFallback(
+    String conversationId, {
+    required int limit,
+    required bool ascending,
+    DateTime? beforeCreatedAt,
+    String? beforeId,
+    DateTime? afterCreatedAt,
+    String? afterId,
+  }) async {
     try {
-      rawRows = await _fetchMessageRows(
+      return await _fetchMessageRows(
         conversationId,
         columns: _messageColumns,
+        beforeCreatedAt: beforeCreatedAt,
+        beforeId: beforeId,
         afterCreatedAt: afterCreatedAt,
         afterId: afterId,
-        limit: safeLimit,
-        ascending: true,
+        limit: limit,
+        ascending: ascending,
       );
-    } catch (_) {
-      rawRows = await _fetchMessageRows(
+    } catch (error) {
+      if (!isMissingMessageColumnError(error)) rethrow;
+      // Older deployments without migration 014 fall back to text columns.
+      return _fetchMessageRows(
         conversationId,
         columns: _legacyMessageColumns,
+        beforeCreatedAt: beforeCreatedAt,
+        beforeId: beforeId,
         afterCreatedAt: afterCreatedAt,
         afterId: afterId,
-        limit: safeLimit,
-        ascending: true,
+        limit: limit,
+        ascending: ascending,
       );
     }
-    return [for (final row in rawRows) ChatMessage.fromRow(row)];
   }
 
   Future<List<Map<String, dynamic>>> _fetchMessageRows(
@@ -505,13 +562,42 @@ class ChatRepository {
   }
 
   /// Best-effort cleanup of an uploaded `chat-media` object that was never
-  /// attached to an accepted message (failed send or cancelled flow).
+  /// attached to an accepted message (confirmed rejection or cancelled flow).
   Future<void> deleteChatMediaUrl(String? mediaUrl) async {
     await removeStorageObjectByUrl(
       _client,
       mediaBucket,
       mediaUrl,
       ownerPrefix: _client.auth.currentUser?.id ?? '',
+    );
+  }
+
+  Future<bool> isChatMediaUrlReferenced(String? mediaUrl) async {
+    final url = (mediaUrl ?? '').trim();
+    if (url.isEmpty) return false;
+    final row = await _client
+        .from('messages')
+        .select('id')
+        .eq('media_url', url)
+        .limit(1)
+        .maybeSingle();
+    return row != null;
+  }
+
+  /// Safe cleanup after a media send throws. Confirmed server rejections can
+  /// delete immediately; ambiguous failures verify the database first.
+  Future<void> cleanupChatMediaAfterFailure(
+    String? mediaUrl,
+    Object error,
+  ) async {
+    final owner = _client.auth.currentUser?.id ?? '';
+    if (owner.isEmpty) return;
+    final path = storageObjectPathFromUrl(mediaUrl, mediaBucket);
+    if (path == null || !path.startsWith('$owner/')) return;
+    await cleanupUploadedMediaAfterFailure(
+      error: error,
+      isReferenced: () => isChatMediaUrlReferenced(mediaUrl),
+      remove: () => removeStorageObject(_client, mediaBucket, path),
     );
   }
 

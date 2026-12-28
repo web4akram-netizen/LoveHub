@@ -38,12 +38,29 @@ class OnboardingRepository {
     return _client.storage.from(avatarBucket).getPublicUrl(path);
   }
 
-  Future<void> deleteAvatarUrl(String avatarUrl) async {
-    await removeStorageObjectByUrl(
-      _client,
-      avatarBucket,
-      avatarUrl,
-      ownerPrefix: _client.auth.currentUser?.id ?? '',
+  Future<bool> isAvatarUrlReferenced(String avatarUrl) async {
+    final url = avatarUrl.trim();
+    if (url.isEmpty) return false;
+    final row = await _client
+        .from('users')
+        .select('id')
+        .eq('avatar_url', url)
+        .limit(1)
+        .maybeSingle();
+    return row != null;
+  }
+
+  Future<void> cleanupAvatarAfterFailure({
+    required String avatarUrl,
+    required String userId,
+    required Object error,
+  }) async {
+    final path = storageObjectPathFromUrl(avatarUrl, avatarBucket);
+    if (path == null || !path.startsWith('$userId/')) return;
+    await cleanupUploadedMediaAfterFailure(
+      error: error,
+      isReferenced: () => isAvatarUrlReferenced(avatarUrl),
+      remove: () => removeStorageObject(_client, avatarBucket, path),
     );
   }
 

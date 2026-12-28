@@ -404,16 +404,22 @@ class FeedRepository {
     final me = _client.auth.currentUser;
     if (me == null) throw StateError('Not signed in.');
 
-    final existing = await _client
-        .from('posts')
-        .select('image_url')
-        .eq('id', postId)
-        .eq('author_id', me.id)
-        .maybeSingle();
-    final oldImageUrl = ((existing?['image_url'] as String?) ?? '').trim();
+    final imageChanges = imageBytes != null || removeImage;
+    var oldImageUrl = '';
+    if (imageChanges) {
+      final existing = await _client
+          .from('posts')
+          .select('image_url')
+          .eq('id', postId)
+          .eq('author_id', me.id)
+          .maybeSingle();
+      if (existing == null) {
+        throw StateError('Post not found or you do not have permission to edit it.');
+      }
+      oldImageUrl = ((existing['image_url'] as String?) ?? '').trim();
+    }
 
     String? nextImageUrl;
-    String? uploadedPath;
     if (imageBytes != null) {
       final ext = (imageExtension ?? 'jpg').toLowerCase().replaceAll('.', '');
       final safeExt = ext.isEmpty ? 'jpg' : ext;
@@ -427,7 +433,6 @@ class FeedRepository {
               contentType: _contentType(safeExt),
             ),
           );
-      uploadedPath = path;
       nextImageUrl = _client.storage.from(imageBucket).getPublicUrl(path);
     } else if (removeImage) {
       nextImageUrl = '';
@@ -437,23 +442,37 @@ class FeedRepository {
       'body': body.trim(),
       if (nextImageUrl != null) 'image_url': nextImageUrl,
     };
+    Map<String, dynamic>? updated;
     try {
-      await _client
+      updated = await _client
           .from('posts')
           .update(updates)
           .eq('id', postId)
-          .eq('author_id', me.id);
-    } catch (_) {
-      if (uploadedPath != null) {
-        await removeStorageObject(_client, imageBucket, uploadedPath);
+          .eq('author_id', me.id)
+          .select('id')
+          .maybeSingle();
+    } catch (error) {
+      if (nextImageUrl != null && nextImageUrl.isNotEmpty) {
+        await _cleanupUploadedPostImageAfterFailure(
+          nextImageUrl,
+          me.id,
+          error,
+        );
       }
       rethrow;
+    }
+    if (updated == null) {
+      if (nextImageUrl != null && nextImageUrl.isNotEmpty) {
+        // Confirmed 0-row update: no database row can reference the upload.
+        await _deleteOwnedImageUrl(nextImageUrl, me.id);
+      }
+      throw StateError('Post not found or you do not have permission to edit it.');
     }
 
     if (nextImageUrl != null &&
         oldImageUrl.isNotEmpty &&
         oldImageUrl != nextImageUrl) {
-      await _removeOwnedImage(oldImageUrl, me.id);
+      await _removeOwnedImageIfUnreferenced(oldImageUrl, me.id);
     }
     return nextImageUrl;
   }
@@ -470,20 +489,65 @@ class FeedRepository {
         .eq('author_id', me.id)
         .maybeSingle();
     final oldImageUrl = ((existing?['image_url'] as String?) ?? '').trim();
-    await _client
+    final deleted = await _client
         .from('posts')
         .delete()
         .eq('id', postId)
-        .eq('author_id', me.id);
+        .eq('author_id', me.id)
+        .select('id')
+        .maybeSingle();
+    if (deleted == null) {
+      throw StateError(
+        'Post not found or you do not have permission to delete it.',
+      );
+    }
     if (oldImageUrl.isNotEmpty) {
-      await _removeOwnedImage(oldImageUrl, me.id);
+      await _removeOwnedImageIfUnreferenced(oldImageUrl, me.id);
     }
   }
 
-  Future<void> _removeOwnedImage(String imageUrl, String meId) async {
+  Future<bool> _isPostImageReferenced(String imageUrl) async {
+    final url = imageUrl.trim();
+    if (url.isEmpty) return false;
+    final row = await _client
+        .from('posts')
+        .select('id')
+        .eq('image_url', url)
+        .limit(1)
+        .maybeSingle();
+    return row != null;
+  }
+
+  Future<void> _deleteOwnedImageUrl(String imageUrl, String meId) async {
     final path = storageObjectPathFromUrl(imageUrl, imageBucket);
     if (path == null || !path.startsWith('$meId/')) return;
     await removeStorageObject(_client, imageBucket, path);
+  }
+
+  Future<void> _cleanupUploadedPostImageAfterFailure(
+    String imageUrl,
+    String meId,
+    Object error,
+  ) async {
+    final path = storageObjectPathFromUrl(imageUrl, imageBucket);
+    if (path == null || !path.startsWith('$meId/')) return;
+    await cleanupUploadedMediaAfterFailure(
+      error: error,
+      isReferenced: () => _isPostImageReferenced(imageUrl),
+      remove: () => removeStorageObject(_client, imageBucket, path),
+    );
+  }
+
+  Future<void> _removeOwnedImageIfUnreferenced(
+    String imageUrl,
+    String meId,
+  ) async {
+    final path = storageObjectPathFromUrl(imageUrl, imageBucket);
+    if (path == null || !path.startsWith('$meId/')) return;
+    await removeMediaIfUnreferenced(
+      isReferenced: () => _isPostImageReferenced(imageUrl),
+      remove: () => removeStorageObject(_client, imageBucket, path),
+    );
   }
 
   Future<List<Map<String, dynamic>>> _loadLikeRows(Set<String> postIds) async {
@@ -568,7 +632,6 @@ class FeedRepository {
     if (me == null) throw StateError('Not signed in.');
 
     var imageUrl = '';
-    String? uploadedPath;
     if (imageBytes != null) {
       final ext = (imageExtension ?? 'jpg').toLowerCase().replaceAll('.', '');
       final safeExt = ext.isEmpty ? 'jpg' : ext;
@@ -582,21 +645,31 @@ class FeedRepository {
               contentType: _contentType(safeExt),
             ),
           );
-      uploadedPath = path;
       imageUrl = _client.storage.from(imageBucket).getPublicUrl(path);
     }
 
+    Map<String, dynamic>? inserted;
     try {
-      await _client.from('posts').insert({
-        'author_id': me.id,
-        'body': body.trim(),
-        'image_url': imageUrl,
-      });
-    } catch (_) {
-      if (uploadedPath != null) {
-        await removeStorageObject(_client, imageBucket, uploadedPath);
+      inserted = await _client
+          .from('posts')
+          .insert({
+            'author_id': me.id,
+            'body': body.trim(),
+            'image_url': imageUrl,
+          })
+          .select('id')
+          .maybeSingle();
+    } catch (error) {
+      if (imageUrl.isNotEmpty) {
+        await _cleanupUploadedPostImageAfterFailure(imageUrl, me.id, error);
       }
       rethrow;
+    }
+    if (inserted == null) {
+      if (imageUrl.isNotEmpty) {
+        await _removeOwnedImageIfUnreferenced(imageUrl, me.id);
+      }
+      throw StateError('Could not publish this post. Please retry.');
     }
   }
 
