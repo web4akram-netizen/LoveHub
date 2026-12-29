@@ -260,7 +260,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       if (!mounted) return;
       setState(() => _blocking = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not block this user. Please retry.')),
+        const SnackBar(
+            content: Text('Could not block this user. Please retry.')),
       );
     }
   }
@@ -278,7 +279,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not unblock this user. Please retry.')),
+        const SnackBar(
+            content: Text('Could not unblock this user. Please retry.')),
       );
     } finally {
       if (mounted) setState(() => _blocking = false);
@@ -318,9 +320,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: selected == null
-                  ? null
-                  : () => Navigator.pop(ctx, selected),
+              onPressed:
+                  selected == null ? null : () => Navigator.pop(ctx, selected),
               child: const Text('Submit'),
             ),
           ],
@@ -335,7 +336,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Report submitted. Thank you for keeping LoveHub safe.'),
+          content:
+              Text('Report submitted. Thank you for keeping LoveHub safe.'),
         ),
       );
     } catch (_) {
@@ -490,6 +492,18 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   letterSpacing: -0.4,
                 ),
               ),
+              if ((profile?.handleLabel ?? '').isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  profile!.handleLabel,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppColors.accent,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
               if (profile != null) ...[
                 const SizedBox(height: 8),
                 Wrap(
@@ -518,7 +532,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                             color: AppColors.success.withOpacity(0.3),
                           ),
                         ),
-                        child:       Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
@@ -596,8 +610,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   Expanded(
                     child: Text(
                       switch (_connectionStatus) {
-                        ConnectionStatus.accepted =>
-                          'Connected',
+                        ConnectionStatus.accepted => 'Connected',
                         ConnectionStatus.pendingSent => 'Request Sent',
                         ConnectionStatus.pendingReceived =>
                           'Connection request',
@@ -668,7 +681,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               children: [
                 Row(
                   children: [
-                          Icon(
+                    Icon(
                       Icons.block_rounded,
                       size: 18,
                       color: AppColors.error,
@@ -728,7 +741,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
               foregroundColor: AppColors.textSecondary,
-              side:       BorderSide(color: AppColors.border),
+              side: BorderSide(color: AppColors.border),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),

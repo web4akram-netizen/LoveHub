@@ -15,6 +15,17 @@ String profileSaveErrorMessage(
     if (message.contains('disposable_email')) {
       return 'Temporary/disposable email domains are not allowed.';
     }
+    if (message.contains('handle_taken') ||
+        (error.code == '23505' &&
+            (message.contains('handle') ||
+                (error.details?.toString().toLowerCase().contains('handle') ??
+                    false)))) {
+      return 'That User ID is already taken. Please choose another.';
+    }
+    if (message.contains('invalid_handle') ||
+        (error.code == '23514' && message.contains('handle'))) {
+      return 'Use 3–24 lowercase letters, numbers, dots or underscores for your User ID.';
+    }
   }
   return fallback;
 }

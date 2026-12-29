@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/storage/storage_utils.dart';
 import '../../profile/utils/profile_details.dart';
+import '../../profile/utils/user_handle.dart';
 
 /// Storage bucket expected to exist in Supabase (public read, owner write).
 /// Docs: create bucket `avatars` with RLS policies for `{auth.uid()}/...` paths.
@@ -72,6 +73,7 @@ class OnboardingRepository {
     required String gender,
     required String bio,
     required String avatarUrl,
+    String? handle,
     ProfileDetails? details,
   }) async {
     final basePayload = <String, dynamic>{
@@ -81,8 +83,12 @@ class OnboardingRepository {
       'bio': bio.trim(),
       'avatar_url': avatarUrl,
     };
+    final normalizedHandle =
+        handle == null ? null : normalizeUserHandle(handle);
     final fullPayload = <String, dynamic>{
       ...basePayload,
+      if (normalizedHandle != null && normalizedHandle.isNotEmpty)
+        'handle': normalizedHandle,
       if (details != null) ...details.toUpdateMap(),
     };
 

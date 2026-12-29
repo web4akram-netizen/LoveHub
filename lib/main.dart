@@ -20,6 +20,7 @@ import 'features/discover/utils/discover_repository.dart';
 import 'features/feed/screens/feed_screen.dart';
 import 'features/notifications/screens/notifications_screen.dart';
 import 'features/notifications/utils/local_notification_service.dart';
+import 'features/notifications/utils/notification_alert_logic.dart';
 import 'features/notifications/utils/notification_repository.dart';
 import 'features/onboarding/screens/profile_setup_screen.dart';
 import 'features/profile/screens/my_profile_settings_screen.dart';
@@ -336,9 +337,7 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
         ? '${latest.senderName} • $count new messages'
         : 'New message from ${latest.senderName}';
     final previewText = latest.body.trim();
-    final preview = previewText.isEmpty
-        ? 'Sent you a message'
-        : previewText;
+    final preview = previewText.isEmpty ? 'Sent you a message' : previewText;
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -373,7 +372,7 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style:       TextStyle(
+                        style: TextStyle(
                           color: AppColors.textPrimary,
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -384,7 +383,7 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
                         preview,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style:       TextStyle(
+                        style: TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 11.5,
                         ),
@@ -433,92 +432,115 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
 
   /// Shows a real Android system tray alert for each new unread notification,
   /// persisting seen notification IDs so alerts are never duplicated across
-  /// polls or restarts. Works without Firebase/FCM via local polling.
+  /// polls or restarts. Unread rows after the watermark are paged completely,
+  /// each seen ID is persisted after its alert, and the watermark advances
+  /// only after the whole batch has been delivered and saved.
   Future<void> _showTrayAlerts(
     String userId,
-    List<AppNotification> items,
+    List<AppNotification> baselineItems,
   ) async {
     final prefs = await SharedPreferences.getInstance();
     final key = 'notified_notification_ids_$userId';
     final watermarkKey = 'notified_notification_watermark_$userId';
-    final stored = prefs.getStringList(key);
-    final seen = <String>{
-      ..._alertedNotificationIds,
-      ...?stored,
-    };
+    final stored = prefs.getStringList(key) ?? const <String>[];
 
     final watermarkRaw = prefs.getString(watermarkKey);
-    var watermark = DateTime.tryParse(watermarkRaw ?? '')?.toUtc();
+    final watermark = DateTime.tryParse(watermarkRaw ?? '')?.toUtc();
     if (watermark == null) {
       // First run (or upgrade from the old 20-ID baseline): anchor to the
       // newest existing unread server timestamp so historical backlog never
-      // alerts later as the top-20 tray snapshot changes.
-      var baseline = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
-      for (final item in items) {
-        final created = item.createdAt.toUtc();
-        if (created.isAfter(baseline)) baseline = created;
+      // alerts later as the tray snapshot changes.
+      final baseline = initialNotificationWatermark(baselineItems);
+      for (final item in baselineItems) {
         _alertedNotificationIds.add(item.id);
       }
-      await prefs.setString(watermarkKey, baseline.toIso8601String());
-      final baselineIds = <String>[
-        for (final item in items) item.id,
-        ...?stored,
-      ];
-      await prefs.setStringList(
-        key,
-        baselineIds.toSet().take(120).toList(),
+      final baselineIds = mergeNotificationIds(
+        addedIds: [for (final item in baselineItems) item.id],
+        existingIds: stored,
       );
+      try {
+        final idsSaved = await prefs.setStringList(key, baselineIds);
+        if (!idsSaved) return;
+        await prefs.setString(watermarkKey, baseline.toIso8601String());
+      } catch (_) {
+        // Leave the watermark unset so the next poll can retry baseline setup.
+      }
       return;
     }
 
-    final fresh = [
-      for (final item in items)
-        if (!item.isRead &&
-            !seen.contains(item.id) &&
-            item.createdAt.toUtc().isAfter(watermark))
-          item,
-    ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final itemsAfter =
+        await _notificationRepo.loadUnreadNotificationsAfter(watermark);
+    if (!mounted) return;
+    final seen = <String>{
+      ..._alertedNotificationIds,
+      ...stored,
+    };
+    final fresh = selectFreshNotifications(
+      items: itemsAfter,
+      seenIds: seen,
+      watermark: watermark,
+    );
 
-    // Advance the watermark over every item observed in this snapshot.
-    var nextWatermark = watermark;
-    for (final item in items) {
-      final created = item.createdAt.toUtc();
-      if (created.isAfter(nextWatermark)) nextWatermark = created;
+    if (fresh.isEmpty) {
+      // All fetched rows were already seen (for example a crash happened
+      // after IDs were saved but before the watermark write). Safe to heal.
+      final healed = nextNotificationWatermark(
+        watermark: watermark,
+        processedItems: itemsAfter,
+      );
+      if (healed.isAfter(watermark)) {
+        try {
+          await prefs.setString(watermarkKey, healed.toIso8601String());
+        } catch (_) {
+          // Retried on the next poll.
+        }
+      }
+      return;
     }
-    if (nextWatermark.isAfter(watermark)) {
-      await prefs.setString(watermarkKey, nextWatermark.toIso8601String());
-    }
-    if (fresh.isEmpty) return;
 
-    for (final item in fresh) {
-      if (_alertedNotificationIds.contains(item.id)) continue;
-      _alertedNotificationIds.add(item.id);
-      await LocalNotificationService.instance.show(
+    final result = await deliverNotificationBatch(
+      fresh: fresh,
+      watermark: watermark,
+      storedIds: stored,
+      showAlert: (item) => LocalNotificationService.instance.show(
         id: item.id,
         title: item.displayTitle,
         body: item.displayBody,
-      );
+      ),
+      persistSeenIds: (ids) async {
+        try {
+          return await prefs.setStringList(key, ids);
+        } catch (_) {
+          return false;
+        }
+      },
+      persistWatermark: (next) async {
+        try {
+          return await prefs.setString(
+            watermarkKey,
+            next.toIso8601String(),
+          );
+        } catch (_) {
+          return false;
+        }
+      },
+    );
+    for (final item in result.deliveredItems) {
+      _alertedNotificationIds.add(item.id);
     }
-
-    final updated = <String>[
-      for (final item in fresh.reversed) item.id,
-      for (final id in stored ?? const <String>[])
-        if (!fresh.any((item) => item.id == id)) id,
-    ];
-    await prefs.setStringList(key, updated.take(120).toList());
   }
 
   void _openNotifications() {
     Navigator.of(context)
         .push<void>(
-          MaterialPageRoute(
-            builder: (_) => NotificationsScreen(
-              onSwitchTab: (index) {
-                if (mounted) setState(() => _index = index);
-              },
-            ),
-          ),
-        )
+      MaterialPageRoute(
+        builder: (_) => NotificationsScreen(
+          onSwitchTab: (index) {
+            if (mounted) setState(() => _index = index);
+          },
+        ),
+      ),
+    )
         .then((_) {
       if (mounted) unawaited(_pollNotifications());
     });
@@ -556,15 +578,15 @@ class _ReadyShellState extends State<_ReadyShell> with WidgetsBindingObserver {
   }) {
     Navigator.of(context)
         .push(
-          MaterialPageRoute(
-            builder: (_) => ChatRoomScreen(
-              conversationId: conversationId,
-              otherUserId: userId,
-              otherUserName: userName,
-              otherUserAvatarUrl: userAvatarUrl,
-            ),
-          ),
-        )
+      MaterialPageRoute(
+        builder: (_) => ChatRoomScreen(
+          conversationId: conversationId,
+          otherUserId: userId,
+          otherUserName: userName,
+          otherUserAvatarUrl: userAvatarUrl,
+        ),
+      ),
+    )
         .then((_) {
       if (mounted) _scheduleChatRefresh();
     });

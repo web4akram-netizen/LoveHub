@@ -32,6 +32,7 @@ void main() {
             'id': 'conv-2',
             'other_user_id': 'user-3',
             'other_user_name': 'Alex',
+            'other_user_handle': 'alex.01',
             'last_message_body': 'Hi',
             'last_message_at': '2026-12-27T09:00:00Z',
             'last_sender_is_me': true,
@@ -71,6 +72,7 @@ void main() {
 
       final second = summary.conversations[1];
       expect(second.otherUserName, 'Alex');
+      expect(second.otherUserHandle, 'alex.01');
       expect(second.lastSenderIsMe, isTrue);
       expect(second.waitingForReply, isTrue);
       expect(second.lastMessageRead, isTrue);

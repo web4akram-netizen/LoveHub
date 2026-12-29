@@ -66,6 +66,7 @@ class _ChatsOverviewScreenState extends State<ChatsOverviewScreen> {
           otherUserId: conversation.otherUserId,
           otherUserName: conversation.otherUserName,
           otherUserAvatarUrl: conversation.otherUserAvatarUrl,
+          otherUserHandle: conversation.otherUserHandle,
         ),
       ),
     );
@@ -181,7 +182,6 @@ class _ChatsOverviewScreenState extends State<ChatsOverviewScreen> {
   }
 }
 
-
 class _UnreadSummaryCard extends StatelessWidget {
   const _UnreadSummaryCard({
     required this.totalUnread,
@@ -203,9 +203,8 @@ class _UnreadSummaryCard extends StatelessWidget {
         )
         .join(', ');
     final moreCount = conversations.length - 3;
-    final senderText = moreCount > 0
-        ? '$previewNames +$moreCount more'
-        : previewNames;
+    final senderText =
+        moreCount > 0 ? '$previewNames +$moreCount more' : previewNames;
 
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 6),

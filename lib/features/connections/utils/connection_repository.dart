@@ -49,12 +49,10 @@ class UserConnection {
       senderId: map['sender_id'] as String,
       receiverId: map['receiver_id'] as String,
       rawStatus: (map['status'] as String?) ?? 'pending',
-      createdAt:
-          DateTime.tryParse((map['created_at'] as String?) ?? '') ??
-              DateTime.now(),
-      updatedAt:
-          DateTime.tryParse((map['updated_at'] as String?) ?? '') ??
-              DateTime.now(),
+      createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '') ??
+          DateTime.now(),
+      updatedAt: DateTime.tryParse((map['updated_at'] as String?) ?? '') ??
+          DateTime.now(),
     );
   }
 
@@ -117,6 +115,7 @@ class ConnectedUser {
     required this.fullName,
     required this.avatarUrl,
     required this.isOnline,
+    this.handle = '',
     this.connectedAt,
   });
 
@@ -124,6 +123,7 @@ class ConnectedUser {
   final String userId;
   final String fullName;
   final String avatarUrl;
+  final String handle;
   final bool isOnline;
   final DateTime? connectedAt;
 
@@ -132,12 +132,18 @@ class ConnectedUser {
     return name.isEmpty ? 'LoveHub member' : name;
   }
 
+  String get handleLabel {
+    final value = handle.trim();
+    return value.isEmpty ? '' : '@$value';
+  }
+
   factory ConnectedUser.fromMap(Map<String, dynamic> map) {
     return ConnectedUser(
       connectionId: (map['connection_id'] as String?) ?? '',
       userId: (map['user_id'] as String?) ?? '',
       fullName: (map['full_name'] as String?)?.trim() ?? '',
       avatarUrl: (map['avatar_url'] as String?) ?? '',
+      handle: (map['handle'] as String?)?.trim() ?? '',
       isOnline: map['is_online'] == true,
       connectedAt: DateTime.tryParse((map['connected_at'] as String?) ?? ''),
     );
@@ -349,7 +355,7 @@ class ConnectionRepository {
     };
     final userRows = await _client
         .from('users')
-        .select('id, full_name, avatar_url')
+        .select('id, full_name, avatar_url, handle')
         .inFilter('id', otherIds.toList());
     final usersById = {
       for (final row in userRows)
@@ -366,8 +372,13 @@ class ConnectionRepository {
                         as String?)
                     ?.trim() ??
                 '',
-            avatarUrl: (usersById[connection.counterpartIdFor(me)]![
-                        'avatar_url'] as String?) ??
+            avatarUrl:
+                (usersById[connection.counterpartIdFor(me)]!['avatar_url']
+                        as String?) ??
+                    '',
+            handle: (usersById[connection.counterpartIdFor(me)]!['handle']
+                        as String?)
+                    ?.trim() ??
                 '',
             isOnline: false,
             connectedAt: connection.updatedAt,
@@ -389,7 +400,7 @@ class ConnectionRepository {
     };
     final userRows = await _client
         .from('users')
-        .select('id, full_name, avatar_url')
+        .select('id, full_name, avatar_url, handle')
         .inFilter('id', otherIds.toList());
     final usersById = {
       for (final row in userRows)
@@ -485,7 +496,8 @@ class ConnectionRepository {
       return const ConnectionActionResult(ok: false, error: 'TABLE_MISSING');
     }
     if (code == '42501' || message.contains('permission denied')) {
-      return const ConnectionActionResult(ok: false, error: 'PERMISSION_DENIED');
+      return const ConnectionActionResult(
+          ok: false, error: 'PERMISSION_DENIED');
     }
     if (code == '23505') {
       return const ConnectionActionResult(ok: false, error: 'ALREADY_EXISTS');

@@ -38,7 +38,8 @@ class ChatMessage {
 
   bool get isImage => messageType == 'image';
   bool get isVoice => messageType == 'voice';
-  bool get hasMedia => (isImage || isVoice) && (mediaUrl ?? '').trim().isNotEmpty;
+  bool get hasMedia =>
+      (isImage || isVoice) && (mediaUrl ?? '').trim().isNotEmpty;
 
   /// URL the UI should load. Falls back to the stored URL when no signed URL
   /// has been resolved yet (public legacy objects) or for non-media messages.
@@ -67,8 +68,7 @@ class ChatMessage {
       id: row['id'] as String,
       senderId: row['sender_id'] as String,
       body: (row['body'] as String?) ?? '',
-      createdAt:
-          ChatRepository._parseDate(row['created_at']) ?? DateTime.now(),
+      createdAt: ChatRepository._parseDate(row['created_at']) ?? DateTime.now(),
       messageType: (row['message_type'] as String?) ?? 'text',
       mediaUrl: (row['media_url'] as String?)?.trim(),
       mediaDurationMs: ChatRepository._asIntOrNull(row['media_duration_ms']),
@@ -111,6 +111,7 @@ class ConversationSummary {
     required this.otherUserId,
     required this.otherUserName,
     required this.otherUserAvatarUrl,
+    this.otherUserHandle = '',
     required this.lastMessageBody,
     required this.lastMessageAt,
     required this.lastSenderIsMe,
@@ -125,6 +126,7 @@ class ConversationSummary {
   final String otherUserId;
   final String otherUserName;
   final String otherUserAvatarUrl;
+  final String otherUserHandle;
   final String? lastMessageId;
   final String lastMessageBody;
   final DateTime? lastMessageAt;
@@ -300,6 +302,8 @@ class ChatRepository {
       otherUserName: _displayNameText(map['other_user_name']),
       otherUserAvatarUrl:
           (map['other_user_avatar_url'] ?? '').toString().trim(),
+      otherUserHandle:
+          (map['other_user_handle'] ?? '').toString().trim().toLowerCase(),
       lastMessageId: map['last_message_id']?.toString(),
       lastMessageBody: (map['last_message_body'] ?? '').toString(),
       lastMessageAt: _parseDate(map['last_message_at']),
@@ -484,7 +488,8 @@ class ChatRepository {
 
     if (beforeCreatedAt != null && beforeId != null) {
       final iso = beforeCreatedAt.toUtc().toIso8601String();
-      query = query.or('created_at.lt.$iso,and(created_at.eq.$iso,id.lt.$beforeId)');
+      query = query
+          .or('created_at.lt.$iso,and(created_at.eq.$iso,id.lt.$beforeId)');
     } else if (afterCreatedAt != null && afterId != null) {
       final iso = afterCreatedAt.toUtc().toIso8601String();
       query = query.or(
@@ -731,10 +736,20 @@ class ChatRepository {
             : row['user_a'] as String,
     };
 
-    final userRows = await _client
-        .from('users')
-        .select('id, full_name, avatar_url')
-        .inFilter('id', otherIds.toList());
+    List<Map<String, dynamic>> userRows;
+    try {
+      final rows = await _client
+          .from('users')
+          .select('id, full_name, avatar_url, handle')
+          .inFilter('id', otherIds.toList());
+      userRows = [for (final row in rows) Map<String, dynamic>.from(row)];
+    } catch (_) {
+      final rows = await _client
+          .from('users')
+          .select('id, full_name, avatar_url')
+          .inFilter('id', otherIds.toList());
+      userRows = [for (final row in rows) Map<String, dynamic>.from(row)];
+    }
     final usersById = {
       for (final user in userRows) user['id'] as String: user,
     };
@@ -763,6 +778,8 @@ class ChatRepository {
       if (unread) totalUnread += 1;
 
       final otherName = _displayName(other);
+      final otherHandle =
+          (other?['handle'] as String?)?.trim().toLowerCase() ?? '';
       final avatarUrl = (other?['avatar_url'] as String?) ?? '';
       if (unread &&
           (latestUnread == null ||
@@ -786,6 +803,7 @@ class ChatRepository {
           otherUserId: otherId,
           otherUserName: otherName,
           otherUserAvatarUrl: avatarUrl,
+          otherUserHandle: otherHandle,
           lastMessageId: last?.id,
           lastMessageBody: last?.body ?? '',
           lastMessageAt: last?.createdAt ??

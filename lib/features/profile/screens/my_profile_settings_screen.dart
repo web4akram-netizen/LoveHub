@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/guards/auth_guard.dart';
@@ -313,11 +314,22 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
       if (!mounted) return;
       setState(() => _profile = previous);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update setting. Please retry.')),
+        const SnackBar(
+            content: Text('Could not update setting. Please retry.')),
       );
     } finally {
       if (mounted) setState(() => _updatingSetting = false);
     }
+  }
+
+  Future<void> _copyHandle(String handle) async {
+    final label = handle.trim().isEmpty ? '' : '@${handle.trim()}';
+    if (label.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: label));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('User ID copied.')));
   }
 
   Future<void> _logout() async {
@@ -521,6 +533,38 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
                             letterSpacing: -0.3,
                           ),
                         ),
+                        if (profile.handle.trim().isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  profile.handleLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: AppColors.accent,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              InkWell(
+                                onTap: () => _copyHandle(profile.handle),
+                                borderRadius: BorderRadius.circular(8),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(4),
+                                  child: Icon(
+                                    Icons.copy_rounded,
+                                    size: 14,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 6),
                         Wrap(
                           spacing: 6,
@@ -529,8 +573,7 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
                           children: [
                             if (chipLabel != null)
                               TagChip(label: chipLabel, icon: genderIcon),
-                            if (profile.isOnline)
-                              const _OnlinePill(),
+                            if (profile.isOnline) const _OnlinePill(),
                           ],
                         ),
                         if (profile.email.isNotEmpty) ...[
@@ -552,7 +595,9 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
               ),
               const SizedBox(height: 14),
               Text(
-                bio.isEmpty ? 'Add a short bio so people can get to know you.' : bio,
+                bio.isEmpty
+                    ? 'Add a short bio so people can get to know you.'
+                    : bio,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: bio.isEmpty
                       ? AppColors.textMuted
@@ -633,7 +678,7 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
                       color: AppColors.primary.withOpacity(0.28),
                     ),
                   ),
-                  child:       Icon(
+                  child: Icon(
                     Icons.people_alt_rounded,
                     size: 19,
                     color: AppColors.accent,
@@ -664,7 +709,7 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                      Icon(
+                Icon(
                   Icons.chevron_right_rounded,
                   size: 20,
                   color: AppColors.textMuted,
@@ -764,7 +809,7 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                        Icon(
+                  Icon(
                     Icons.chevron_right_rounded,
                     size: 20,
                     color: AppColors.accent,
@@ -835,8 +880,7 @@ class _MyProfileSettingsScreenState extends State<MyProfileSettingsScreen> {
                 value: profile.hideApproximateDistance,
                 onChanged: _updatingSetting
                     ? null
-                    : (value) =>
-                        _updateSetting(hideApproximateDistance: value),
+                    : (value) => _updateSetting(hideApproximateDistance: value),
               ),
               const _MenuDivider(),
               _SettingSwitchRow(
@@ -933,7 +977,7 @@ class _OnlinePill extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.pill),
         border: Border.all(color: AppColors.success.withOpacity(0.3)),
       ),
-      child:       Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(Icons.circle, size: 7, color: AppColors.success),
@@ -979,8 +1023,7 @@ class _StatTile extends StatelessWidget {
         radius: 18,
         onTap: onTap,
         gradient: highlighted ? AppGradients.cardElevated : null,
-        borderColor:
-            highlighted ? AppColors.primary.withOpacity(0.42) : null,
+        borderColor: highlighted ? AppColors.primary.withOpacity(0.42) : null,
         child: Column(
           children: [
             if (icon != null) ...[
@@ -1001,9 +1044,8 @@ class _StatTile extends StatelessWidget {
                 child: Icon(
                   icon,
                   size: 15,
-                  color: highlighted
-                      ? AppColors.accent
-                      : AppColors.primaryLight,
+                  color:
+                      highlighted ? AppColors.accent : AppColors.primaryLight,
                 ),
               ),
               const SizedBox(height: 6),
@@ -1022,9 +1064,7 @@ class _StatTile extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelSmall?.copyWith(
-                color: highlighted
-                    ? AppColors.accent
-                    : AppColors.textMuted,
+                color: highlighted ? AppColors.accent : AppColors.textMuted,
                 fontSize: 10.5,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0.2,

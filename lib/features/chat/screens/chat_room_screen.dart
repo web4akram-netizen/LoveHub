@@ -26,12 +26,14 @@ class ChatRoomScreen extends StatefulWidget {
     required this.otherUserId,
     required this.otherUserName,
     this.otherUserAvatarUrl = '',
+    this.otherUserHandle = '',
     this.conversationId,
   });
 
   final String otherUserId;
   final String otherUserName;
   final String otherUserAvatarUrl;
+  final String otherUserHandle;
   final String? conversationId;
 
   @override
@@ -72,6 +74,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   final Map<String, DateTime> _signedMediaExpiry = {};
   String _myName = 'You';
   String _myAvatarUrl = '';
+  String _otherUserHandle = '';
   bool _mediaSending = false;
   final _imagePicker = ImagePicker();
   AudioRecorder? _recorder;
@@ -89,9 +92,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     WidgetsBinding.instance.addObserver(this);
     _meId = Supabase.instance.client.auth.currentUser?.id;
     _conversationId = widget.conversationId;
+    _otherUserHandle = widget.otherUserHandle.trim().toLowerCase();
     _scrollController.addListener(_onScroll);
     _bootstrap();
     unawaited(_loadMyProfile());
+    if (_otherUserHandle.isEmpty) unawaited(_loadOtherHandle());
     _startFallbackPolling();
   }
 
@@ -148,6 +153,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     }
   }
 
+  Future<void> _loadOtherHandle() async {
+    try {
+      final profile = await ProfileRepository().loadProfile(widget.otherUserId);
+      if (!mounted) return;
+      final handle = profile.handle.trim().toLowerCase();
+      if (handle.isNotEmpty) setState(() => _otherUserHandle = handle);
+    } catch (_) {
+      // Header keeps its fallback subtitle when the handle is unavailable.
+    }
+  }
+
   Future<ConnectionStatus> _safeLoadConnectionStatus() async {
     try {
       return await _connectionRepo.loadStatus(widget.otherUserId);
@@ -188,9 +204,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     final connected = connectionStatus == ConnectionStatus.accepted;
     final lastSenderIsMe = state?.lastSenderId == _meId;
     final streak = state?.unrepliedStreak ?? 0;
-    final gateLocked = !connected &&
-        lastSenderIsMe &&
-        streak >= ChatRepository.replyGateLimit;
+    final gateLocked =
+        !connected && lastSenderIsMe && streak >= ChatRepository.replyGateLimit;
     _connectionStatus = connectionStatus;
     _lastSenderIsMe = lastSenderIsMe;
     _unrepliedStreak = streak;
@@ -342,7 +357,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     if (convId == null || cursorCreatedAt == null || cursorId == null) return;
 
     final hasClients = _scrollController.hasClients;
-    final oldMaxExtent = hasClients ? _scrollController.position.maxScrollExtent : 0.0;
+    final oldMaxExtent =
+        hasClients ? _scrollController.position.maxScrollExtent : 0.0;
     final oldPixels = hasClients ? _scrollController.position.pixels : 0.0;
     setState(() => _loadingOlder = true);
     try {
@@ -400,7 +416,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     );
   }
 
-  Future<void> _pollDelta({bool forceScroll = false, bool resign = false}) async {
+  Future<void> _pollDelta(
+      {bool forceScroll = false, bool resign = false}) async {
     final convId = _conversationId;
     if (convId == null || !_foreground) return;
     if (_messages.isEmpty) {
@@ -458,35 +475,35 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     final client = Supabase.instance.client;
     final channel = client.channel('lovehub_chat_$convId');
     channel
-      .onPostgresChanges(
-        event: PostgresChangeEvent.all,
-        schema: 'public',
-        table: 'messages',
-        filter: PostgresChangeFilter(
-          type: PostgresChangeFilterType.eq,
-          column: 'conversation_id',
-          value: convId,
-        ),
-        callback: _onMessageRealtime,
-      )
-      .onPostgresChanges(
-        event: PostgresChangeEvent.all,
-        schema: 'public',
-        table: 'conversations',
-        filter: PostgresChangeFilter(
-          type: PostgresChangeFilterType.eq,
-          column: 'id',
-          value: convId,
-        ),
-        callback: (_) => unawaited(_refreshMeta()),
-      )
-      .subscribe((status, error) {
-        if (!mounted) return;
-        final connected = status == RealtimeSubscribeStatus.subscribed;
-        if (_realtimeConnected != connected) {
-          setState(() => _realtimeConnected = connected);
-        }
-      });
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'messages',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'conversation_id',
+            value: convId,
+          ),
+          callback: _onMessageRealtime,
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'conversations',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'id',
+            value: convId,
+          ),
+          callback: (_) => unawaited(_refreshMeta()),
+        )
+        .subscribe((status, error) {
+      if (!mounted) return;
+      final connected = status == RealtimeSubscribeStatus.subscribed;
+      if (_realtimeConnected != connected) {
+        setState(() => _realtimeConnected = connected);
+      }
+    });
     _channel = channel;
   }
 
@@ -544,8 +561,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       return;
     }
     if (payload.eventType != PostgresChangeEvent.insert) return;
-    final shouldScroll =
-        parsed.senderId == _meId || _isNearBottom();
+    final shouldScroll = parsed.senderId == _meId || _isNearBottom();
     unawaited(_appendRealtimeMessage(parsed, shouldScroll: shouldScroll));
   }
 
@@ -1200,7 +1216,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       final recorder = _recorder ??= AudioRecorder();
       final hasPermission = await recorder.hasPermission();
       if (!hasPermission) {
-        if (mounted) _showSnack('Microphone permission is needed for voice messages.');
+        if (mounted)
+          _showSnack('Microphone permission is needed for voice messages.');
         return;
       }
       final dir = await getTemporaryDirectory();
@@ -1269,9 +1286,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     final recorder = _recorder;
     final path = _recordPath;
     final elapsed = _recordElapsed;
-    final elapsedMs = elapsed.inMilliseconds < 700
-        ? 700
-        : elapsed.inMilliseconds;
+    final elapsedMs =
+        elapsed.inMilliseconds < 700 ? 700 : elapsed.inMilliseconds;
     if (mounted) {
       setState(() {
         _recording = false;
@@ -1329,7 +1345,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         await _repo.cleanupChatMediaAfterFailure(uploadedUrl, error);
       }
       if (!mounted) return;
-      setState(() => _sendError = 'Voice message could not be sent. Please retry.');
+      setState(
+          () => _sendError = 'Voice message could not be sent. Please retry.');
     } finally {
       if (tempPath != null) {
         try {
@@ -1444,10 +1461,19 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                           ),
                           const SizedBox(height: 1),
                           Text(
-                            'Tap to view profile',
+                            _otherUserHandle.isEmpty
+                                ? 'Tap to view profile'
+                                : '@$_otherUserHandle',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.labelSmall?.copyWith(
-                              color: AppColors.textMuted,
+                              color: _otherUserHandle.isEmpty
+                                  ? AppColors.textMuted
+                                  : AppColors.accent,
                               fontSize: 10.5,
+                              fontWeight: _otherUserHandle.isEmpty
+                                  ? FontWeight.w400
+                                  : FontWeight.w600,
                             ),
                           ),
                         ],
@@ -1510,7 +1536,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                     ),
                   ],
                 ),
-                child:       Icon(
+                child: Icon(
                   Icons.waving_hand_rounded,
                   size: 36,
                   color: AppColors.accent,
@@ -1579,8 +1605,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
           message: message,
           isMine: isMine,
           senderName: isMine ? _myName : widget.otherUserName,
-          senderAvatarUrl:
-              isMine ? _myAvatarUrl : widget.otherUserAvatarUrl,
+          senderAvatarUrl: isMine ? _myAvatarUrl : widget.otherUserAvatarUrl,
         );
       },
     );
@@ -1626,7 +1651,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                     color: AppColors.primary.withOpacity(0.35),
                   ),
                 ),
-                child:       Icon(
+                child: Icon(
                   Icons.lock_rounded,
                   size: 21,
                   color: AppColors.primaryLight,
@@ -1639,7 +1664,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                   children: [
                     Row(
                       children: [
-                              Icon(
+                        Icon(
                           Icons.hourglass_bottom_rounded,
                           size: 15,
                           color: AppColors.warning,
@@ -1702,7 +1727,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                          Icon(
+                    Icon(
                       Icons.hourglass_bottom_rounded,
                       size: 13,
                       color: AppColors.warning,

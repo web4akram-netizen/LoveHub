@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/storage/storage_utils.dart';
+import 'user_handle.dart';
 import 'profile_details.dart';
 
 export 'profile_details.dart';
@@ -12,6 +13,7 @@ class UserProfile {
     required this.id,
     required this.email,
     required this.fullName,
+    this.handle = '',
     required this.avatarUrl,
     required this.bio,
     required this.gender,
@@ -28,6 +30,7 @@ class UserProfile {
   final String id;
   final String email;
   final String fullName;
+  final String handle;
   final String avatarUrl;
   final String bio;
   final String gender;
@@ -78,6 +81,8 @@ class UserProfile {
 
   String get displayName => fullName.isEmpty ? 'LoveHub member' : fullName;
 
+  String get handleLabel => handle.trim().isEmpty ? '' : '@$handle';
+
   UserProfile copyWith({
     bool? showOnlineStatus,
     bool? hideApproximateDistance,
@@ -87,6 +92,7 @@ class UserProfile {
       id: id,
       email: email,
       fullName: fullName,
+      handle: handle,
       avatarUrl: avatarUrl,
       bio: bio,
       gender: gender,
@@ -151,6 +157,7 @@ class ProfileRepository {
     required String? gender,
     required DateTime? birthDate,
     String? avatarUrl,
+    String? handle,
     ProfileDetails? details,
   }) async {
     final basePayload = <String, dynamic>{
@@ -160,18 +167,25 @@ class ProfileRepository {
       if (birthDate != null) 'birth_date': _formatDate(birthDate),
       if (avatarUrl != null) 'avatar_url': avatarUrl,
     };
+    final normalizedHandle =
+        handle == null ? null : normalizeUserHandle(handle);
+    final corePayload = <String, dynamic>{
+      ...basePayload,
+      if (normalizedHandle != null && normalizedHandle.isNotEmpty)
+        'handle': normalizedHandle,
+    };
     if (details == null) {
-      await _client.from('users').update(basePayload).eq('id', userId);
+      await _client.from('users').update(corePayload).eq('id', userId);
       return;
     }
     final payload = <String, dynamic>{
-      ...basePayload,
+      ...corePayload,
       ...details.toUpdateMap(),
     };
     try {
       await _client.from('users').update(payload).eq('id', userId);
     } on PostgrestException catch (error) {
-      // Graceful fallback if migration 009 has not been applied yet:
+      // Graceful fallback if migration 009 or 017 has not been applied yet:
       // save the core profile fields instead of failing the whole save.
       if (!isMissingExtendedColumnError(error)) rethrow;
       await _client.from('users').update(basePayload).eq('id', userId);
@@ -405,6 +419,7 @@ class ProfileRepository {
       id: row['id'] as String,
       email: (row['email'] as String?) ?? '',
       fullName: (row['full_name'] as String?)?.trim() ?? '',
+      handle: (row['handle'] as String?)?.trim() ?? '',
       avatarUrl: (row['avatar_url'] as String?) ?? '',
       bio: (row['bio'] as String?)?.trim() ?? '',
       gender: (row['gender'] as String?) ?? '',

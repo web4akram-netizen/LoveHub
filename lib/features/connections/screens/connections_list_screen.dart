@@ -73,14 +73,15 @@ class _ConnectionsListScreenState extends State<ConnectionsListScreen> {
   void _openChat(ConnectedUser user) {
     Navigator.of(context)
         .push(
-          MaterialPageRoute(
-            builder: (_) => ChatRoomScreen(
-              otherUserId: user.userId,
-              otherUserName: user.displayName,
-              otherUserAvatarUrl: user.avatarUrl,
-            ),
-          ),
-        )
+      MaterialPageRoute(
+        builder: (_) => ChatRoomScreen(
+          otherUserId: user.userId,
+          otherUserName: user.displayName,
+          otherUserAvatarUrl: user.avatarUrl,
+          otherUserHandle: user.handle,
+        ),
+      ),
+    )
         .then((_) {
       if (mounted) unawaited(_load());
     });
@@ -89,14 +90,14 @@ class _ConnectionsListScreenState extends State<ConnectionsListScreen> {
   void _openProfile(ConnectedUser user) {
     Navigator.of(context)
         .push(
-          MaterialPageRoute(
-            builder: (_) => UserProfileScreen(
-              userId: user.userId,
-              initialName: user.displayName,
-              initialAvatarUrl: user.avatarUrl,
-            ),
-          ),
-        )
+      MaterialPageRoute(
+        builder: (_) => UserProfileScreen(
+          userId: user.userId,
+          initialName: user.displayName,
+          initialAvatarUrl: user.avatarUrl,
+        ),
+      ),
+    )
         .then((_) {
       if (mounted) unawaited(_load());
     });
@@ -309,6 +310,20 @@ class _ConnectionsListScreenState extends State<ConnectionsListScreen> {
                               fontWeight: FontWeight.w700,
                             ),
                       ),
+                      if (user.handleLabel.isNotEmpty) ...[
+                        const SizedBox(height: 1),
+                        Text(
+                          user.handleLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: AppColors.accent,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                        ),
+                      ],
                       const SizedBox(height: 3),
                       Row(
                         children: [
@@ -368,7 +383,7 @@ class _ConnectionsListScreenState extends State<ConnectionsListScreen> {
                     ),
                   ),
                   child: busy
-                      ?       SizedBox(
+                      ? SizedBox(
                           width: 14,
                           height: 14,
                           child: CircularProgressIndicator(

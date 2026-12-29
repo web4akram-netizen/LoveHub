@@ -7,8 +7,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 class LocalNotificationService {
   LocalNotificationService._();
 
-  static final LocalNotificationService instance =
-      LocalNotificationService._();
+  static final LocalNotificationService instance = LocalNotificationService._();
 
   static const String _channelId = 'lovehub_notifications';
   static const String _channelName = 'LoveHub Alerts';
@@ -54,13 +53,19 @@ class LocalNotificationService {
     }
   }
 
-  Future<void> show({
+  /// Returns `true` only when the tray notification was actually shown.
+  /// Failures are logged and reported as `false` so callers can retry later
+  /// without advancing their watermark.
+  Future<bool> show({
     required String id,
     required String title,
     required String body,
   }) async {
     if (!_initialized) await initialize();
-    if (!_initialized) return;
+    if (!_initialized) {
+      debugPrint('Local notifications unavailable; alert not shown.');
+      return false;
+    }
     try {
       final notificationId = id.hashCode & 0x7fffffff;
       const details = NotificationDetails(
@@ -80,8 +85,10 @@ class LocalNotificationService {
         details,
         payload: id,
       );
+      return true;
     } catch (error) {
       debugPrint('Could not show local notification: $error');
+      return false;
     }
   }
 }

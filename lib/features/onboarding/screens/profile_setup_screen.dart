@@ -7,9 +7,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/guards/auth_guard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../../profile/utils/handle_repository.dart';
 import '../../profile/utils/profile_details.dart';
 import '../../profile/utils/profile_errors.dart';
+import '../../profile/utils/user_handle.dart';
 import '../../profile/widgets/profile_details_editor.dart';
+import '../../profile/widgets/user_handle_field.dart';
 import '../utils/onboarding_repository.dart';
 import '../widgets/avatar_picker.dart';
 
@@ -29,8 +32,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
 
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _handleController = TextEditingController();
   final _bioController = TextEditingController();
   final _repo = OnboardingRepository();
+  final _handleRepo = HandleRepository();
   final _picker = ImagePicker();
 
   DateTime? _birthDate;
@@ -49,8 +54,25 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _handleController.dispose();
     _bioController.dispose();
     super.dispose();
+  }
+
+  Future<String?> _checkHandleAvailable() async {
+    final handle = normalizeUserHandle(_handleController.text);
+    final localError = validateUserHandle(handle);
+    if (localError != null) return localError;
+    try {
+      final result = await _handleRepo.check(handle);
+      if (result.available) return null;
+      if (result.isTaken) {
+        return 'That User ID is already taken. Please choose another.';
+      }
+      return 'Choose a valid User ID (3–24 lowercase letters, numbers, dots or underscores).';
+    } catch (_) {
+      return 'Could not check User ID availability. Please try again.';
+    }
   }
 
   bool _isAdult(DateTime birthDate) {
@@ -136,6 +158,15 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     }
 
     setState(() => _saving = true);
+    final handleError = await _checkHandleAvailable();
+    if (!mounted) return;
+    if (handleError != null) {
+      setState(() {
+        _saving = false;
+        _error = handleError;
+      });
+      return;
+    }
     String? uploadedAvatarUrl;
     try {
       uploadedAvatarUrl = await _repo.uploadAvatar(
@@ -151,6 +182,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         gender: _gender!,
         bio: _bioController.text,
         avatarUrl: uploadedAvatarUrl,
+        handle: normalizeUserHandle(_handleController.text),
         details: _details,
       );
 
@@ -254,7 +286,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                               'Let people know who you are',
                               textAlign: TextAlign.center,
                               style: theme.textTheme.bodyMedium?.copyWith(
-                                color: AppColors.textSecondary.withOpacity(0.85),
+                                color:
+                                    AppColors.textSecondary.withOpacity(0.85),
                                 fontSize: 13.5,
                               ),
                             ),
@@ -308,6 +341,24 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                               padding:
                                   const EdgeInsets.fromLTRB(14, 12, 14, 14),
                               radius: 20,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const _FieldLabel('User ID'),
+                                  const SizedBox(height: 8),
+                                  UserHandleField(
+                                    controller: _handleController,
+                                    enabled: !_saving,
+                                    checkAvailability: _handleRepo.check,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            GlassCard(
+                              padding:
+                                  const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                              radius: 20,
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -320,13 +371,12 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                         const _FieldLabel('Date of Birth'),
                                         const SizedBox(height: 8),
                                         GestureDetector(
-                                          onTap: _saving
-                                              ? null
-                                              : _pickBirthDate,
+                                          onTap:
+                                              _saving ? null : _pickBirthDate,
                                           child: Container(
                                             height: 46,
-                                            padding: const EdgeInsets
-                                                .symmetric(horizontal: 11),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 11),
                                             alignment: Alignment.centerLeft,
                                             decoration: BoxDecoration(
                                               color: const Color(0xFF140E12),
@@ -348,8 +398,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
-                                                    style: theme.textTheme
-                                                        .bodySmall
+                                                    style: theme
+                                                        .textTheme.bodySmall
                                                         ?.copyWith(
                                                       color: _birthDate == null
                                                           ? AppColors.textMuted
@@ -363,9 +413,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                                     ),
                                                   ),
                                                 ),
-                                                      Icon(
-                                                  Icons
-                                                      .calendar_today_outlined,
+                                                Icon(
+                                                  Icons.calendar_today_outlined,
                                                   size: 15,
                                                   color: AppColors.accent,
                                                 ),
@@ -397,8 +446,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                         Wrap(
                                           spacing: 6,
                                           runSpacing: 6,
-                                          children: _genders.entries
-                                              .map((entry) {
+                                          children:
+                                              _genders.entries.map((entry) {
                                             final selected =
                                                 _gender == entry.key;
                                             final icon = switch (entry.key) {
@@ -426,8 +475,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                                 ),
                                                 decoration: BoxDecoration(
                                                   gradient: selected
-                                                      ? AppGradients
-                                                          .primarySoft
+                                                      ? AppGradients.primarySoft
                                                       : null,
                                                   color: selected
                                                       ? null
@@ -553,7 +601,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                 ),
                                 child: Row(
                                   children: [
-                                          Icon(
+                                    Icon(
                                       Icons.error_outline_rounded,
                                       size: 16,
                                       color: AppColors.error,
@@ -562,8 +610,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                     Expanded(
                                       child: Text(
                                         _error!,
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
+                                        style:
+                                            theme.textTheme.bodySmall?.copyWith(
                                           color: const Color(0xFFFF8FA6),
                                           fontWeight: FontWeight.w500,
                                           fontSize: 12,
@@ -584,7 +632,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                      Icon(
+                                Icon(
                                   Icons.lock_outline_rounded,
                                   size: 13,
                                   color: AppColors.textMuted,
@@ -593,8 +641,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                 Flexible(
                                   child: Text(
                                     '18+ only • Your email stays private',
-                                    style: theme.textTheme.labelSmall
-                                        ?.copyWith(
+                                    style: theme.textTheme.labelSmall?.copyWith(
                                       color: AppColors.textMuted,
                                       fontSize: 10.5,
                                     ),

@@ -6,9 +6,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../utils/handle_repository.dart';
 import '../utils/profile_errors.dart';
 import '../utils/profile_repository.dart';
+import '../utils/user_handle.dart';
 import '../widgets/profile_details_editor.dart';
+import '../widgets/user_handle_field.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key, required this.profile});
@@ -28,8 +31,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   final _formKey = GlobalKey<FormState>();
   final _repo = ProfileRepository();
+  final _handleRepo = HandleRepository();
   final _picker = ImagePicker();
   late final TextEditingController _nameController;
+  late final TextEditingController _handleController;
   late final TextEditingController _bioController;
 
   late DateTime? _birthDate;
@@ -51,6 +56,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.initState();
     final profile = widget.profile;
     _nameController = TextEditingController(text: profile.fullName);
+    _handleController = TextEditingController(
+      text: normalizeUserHandle(profile.handle),
+    );
     _bioController = TextEditingController(text: profile.bio);
     _birthDate = profile.birthDate;
     _gender = profile.gender.isEmpty ? null : profile.gender;
@@ -61,8 +69,26 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _handleController.dispose();
     _bioController.dispose();
     super.dispose();
+  }
+
+  Future<String?> _checkHandleAvailable() async {
+    final handle = normalizeUserHandle(_handleController.text);
+    final localError = validateUserHandle(handle);
+    if (localError != null) return localError;
+    if (handle == normalizeUserHandle(widget.profile.handle)) return null;
+    try {
+      final result = await _handleRepo.check(handle);
+      if (result.available) return null;
+      if (result.isTaken) {
+        return 'That User ID is already taken. Please choose another.';
+      }
+      return 'Choose a valid User ID (3–24 lowercase letters, numbers, dots or underscores).';
+    } catch (_) {
+      return 'Could not check User ID availability. Please try again.';
+    }
   }
 
   bool _isAdult(DateTime birthDate) {
@@ -138,6 +164,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
 
     setState(() => _saving = true);
+    final handleError = await _checkHandleAvailable();
+    if (!mounted) return;
+    if (handleError != null) {
+      setState(() {
+        _saving = false;
+        _error = handleError;
+      });
+      return;
+    }
     final previousAvatarUrl = _avatarUrl;
     String? uploadedAvatarUrl;
     var avatarSaved = false;
@@ -158,6 +193,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         gender: _gender,
         birthDate: _birthDate,
         avatarUrl: avatarUrl,
+        handle: normalizeUserHandle(_handleController.text),
         details: _details,
       );
       avatarSaved = true;
@@ -183,8 +219,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       setState(
         () => _error = profileSaveErrorMessage(
           error,
-          fallback:
-              'Could not save your profile. Check connection and retry.',
+          fallback: 'Could not save your profile. Check connection and retry.',
         ),
       );
     } finally {
@@ -264,7 +299,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                     ),
                                     child: Container(
                                       padding: const EdgeInsets.all(3),
-                                      decoration:       BoxDecoration(
+                                      decoration: BoxDecoration(
                                         color: AppColors.background,
                                         shape: BoxShape.circle,
                                       ),
@@ -380,6 +415,25 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         GlassCard(
                           padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
                           radius: 20,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _FieldLabel('User ID'),
+                              const SizedBox(height: 8),
+                              UserHandleField(
+                                controller: _handleController,
+                                enabled: !_saving,
+                                initialHandle: widget.profile.handle,
+                                checkAvailability: _handleRepo.check,
+                                showCopyButton: true,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        GlassCard(
+                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                          radius: 20,
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -417,8 +471,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                                         '${_birthDate!.year}',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: theme
-                                                    .textTheme.bodySmall
+                                                style: theme.textTheme.bodySmall
                                                     ?.copyWith(
                                                   color: _birthDate == null
                                                       ? AppColors.textMuted
@@ -430,7 +483,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                                 ),
                                               ),
                                             ),
-                                                  Icon(
+                                            Icon(
                                               Icons.calendar_today_outlined,
                                               size: 15,
                                               color: AppColors.accent,
@@ -442,8 +495,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                     const SizedBox(height: 6),
                                     Text(
                                       'Must be 18+',
-                                      style: theme.textTheme.labelSmall
-                                          ?.copyWith(
+                                      style:
+                                          theme.textTheme.labelSmall?.copyWith(
                                         color: AppColors.textMuted,
                                         fontSize: 10.5,
                                       ),
@@ -463,8 +516,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                       spacing: 6,
                                       runSpacing: 6,
                                       children: _genders.entries.map((entry) {
-                                        final selected =
-                                            _gender == entry.key;
+                                        final selected = _gender == entry.key;
                                         final icon = switch (entry.key) {
                                           'female' => Icons.female_rounded,
                                           'male' => Icons.male_rounded,
@@ -483,8 +535,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                             duration: const Duration(
                                               milliseconds: 160,
                                             ),
-                                            padding: const EdgeInsets
-                                                .symmetric(
+                                            padding: const EdgeInsets.symmetric(
                                               horizontal: 10,
                                               vertical: 8,
                                             ),
@@ -507,8 +558,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                               boxShadow: selected
                                                   ? [
                                                       BoxShadow(
-                                                        color: AppColors
-                                                            .primary
+                                                        color: AppColors.primary
                                                             .withOpacity(0.3),
                                                         blurRadius: 10,
                                                         offset:
@@ -525,8 +575,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                                   size: 12,
                                                   color: selected
                                                       ? Colors.white
-                                                      : AppColors
-                                                          .textSecondary,
+                                                      : AppColors.textSecondary,
                                                 ),
                                                 const SizedBox(width: 4),
                                                 Text(
@@ -537,8 +586,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                                         : AppColors
                                                             .textSecondary,
                                                     fontSize: 11.5,
-                                                    fontWeight:
-                                                        FontWeight.w600,
+                                                    fontWeight: FontWeight.w600,
                                                     height: 1.1,
                                                   ),
                                                 ),

@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/lovehub_widgets.dart';
+import '../utils/otp_clipboard.dart';
 
 class EmailOtpScreen extends StatefulWidget {
   const EmailOtpScreen({
@@ -80,6 +81,33 @@ class _EmailOtpScreenState extends State<EmailOtpScreen>
     setState(() {
       _code = _code.substring(0, _code.length - 1);
       _error = null;
+    });
+  }
+
+  Future<void> _pasteOtp() async {
+    if (_loading) return;
+    String? rawText;
+    try {
+      final data = await Clipboard.getData('text/plain');
+      rawText = data?.text;
+    } catch (_) {
+      rawText = null;
+    }
+    if (!mounted) return;
+    final pastedCode = extractOtpCodeFromClipboard(rawText);
+    if (pastedCode == null) {
+      setState(() {
+        _error =
+            'No 6-digit code found. Copy the code from Gmail and try again.';
+        _info = null;
+      });
+      return;
+    }
+    HapticFeedback.selectionClick();
+    setState(() {
+      _code = pastedCode;
+      _error = null;
+      _info = 'Code pasted from clipboard.';
     });
   }
 
@@ -190,8 +218,9 @@ class _EmailOtpScreenState extends State<EmailOtpScreen>
                     Positioned(
                       left: 8,
                       child: IconButton(
-                        onPressed:
-                            _loading ? null : () => Navigator.of(context).maybePop(),
+                        onPressed: _loading
+                            ? null
+                            : () => Navigator.of(context).maybePop(),
                         tooltip: 'Back',
                         icon: const Icon(
                           Icons.arrow_back_ios_new_rounded,
@@ -234,16 +263,17 @@ class _EmailOtpScreenState extends State<EmailOtpScreen>
                               ),
                               children: [
                                 const TextSpan(
-                                  text: 'We sent a 6-digit verification code to\n',
+                                  text:
+                                      'We sent a 6-digit verification code to\n',
                                 ),
                                 TextSpan(
                                   text: widget.email,
-                                  style:       TextStyle(
+                                  style: TextStyle(
                                     color: AppColors.textPrimary,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                      WidgetSpan(
+                                WidgetSpan(
                                   alignment: PlaceholderAlignment.middle,
                                   child: Padding(
                                     padding: EdgeInsets.only(left: 5),
@@ -259,8 +289,32 @@ class _EmailOtpScreenState extends State<EmailOtpScreen>
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 22),
-                          _buildOtpBoxes(theme),
-                          const SizedBox(height: 12),
+                          GestureDetector(
+                            key: const ValueKey('otp_paste_target'),
+                            behavior: HitTestBehavior.opaque,
+                            onLongPress: _loading ? null : _pasteOtp,
+                            child: _buildOtpBoxes(theme),
+                          ),
+                          const SizedBox(height: 8),
+                          Center(
+                            child: TextButton.icon(
+                              onPressed: _loading ? null : _pasteOtp,
+                              icon: const Icon(
+                                Icons.content_paste_rounded,
+                                size: 16,
+                              ),
+                              label: const Text('Paste code'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.primaryLight,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 6,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
                           Text(
                             "If the code isn't in your inbox, check your Spam "
                             "folder and mark the email 'Not spam'.",
@@ -305,7 +359,8 @@ class _EmailOtpScreenState extends State<EmailOtpScreen>
                               'Resend code in ${_formatTime(_secondsLeft)}',
                               textAlign: TextAlign.center,
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: AppColors.textSecondary.withOpacity(0.85),
+                                color:
+                                    AppColors.textSecondary.withOpacity(0.85),
                                 fontSize: 13,
                               ),
                             )
@@ -360,6 +415,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen>
             for (var i = 0; i < count; i++) ...[
               if (i > 0) const SizedBox(width: spacing),
               AnimatedContainer(
+                key: ValueKey('otp_box_$i'),
                 duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOut,
                 width: boxWidth,
@@ -453,7 +509,7 @@ class _OtpKeypad extends StatelessWidget {
                           : key.$1 == 'backspace'
                               ? _KeyButton(
                                   onTap: onBackspace,
-                                  child:       Icon(
+                                  child: Icon(
                                     Icons.backspace_outlined,
                                     size: 22,
                                     color: AppColors.textSecondary,
@@ -477,7 +533,8 @@ class _OtpKeypad extends StatelessWidget {
                                         Text(
                                           key.$2,
                                           style: TextStyle(
-                                            color: Colors.white.withOpacity(0.68),
+                                            color:
+                                                Colors.white.withOpacity(0.68),
                                             fontSize: 8.5,
                                             fontWeight: FontWeight.w600,
                                             letterSpacing: 1.1,
